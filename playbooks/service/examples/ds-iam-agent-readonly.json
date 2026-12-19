@@ -1,0 +1,21 @@
+{
+  "name": "AgentReadOnly",
+  "status": "active",
+  "statements": [
+    {"sid": "Mcp", "effect": "allow", "actions": ["ai-gateway:mcpMessage"],
+     "resources": ["crn:aic:*:ai-gateway::*:**"]},
+    {"sid": "ReadConfig", "effect": "allow",
+     "actions": ["config:listWorkflow", "config:getWorkflow", "config:listPipeline", "config:getPipeline",
+                 "config:listDataset", "config:getDataset", "config:listSchedule", "config:getSchedule"],
+     "resources": ["crn:aic:*:config::*:**"]},
+    {"sid": "ReadData", "effect": "allow",
+     "actions": ["fetch:listDataset", "fetch:getDataset", "fetch:query",
+                 "state:listCbJob", "state:getCbJob", "state:listLatestCbJob", "state:listCbStage",
+                 "knowledge-graph:listNodes", "knowledge-graph:getNode", "knowledge-graph:searchNodes",
+                 "file:listFile", "file:getFile", "file:searchFile"],
+     "resources": ["crn:aic::fetch::dataset:**", "crn:aic:*:state::*:**",
+                   "crn:aic:*:knowledge-graph::*:**", "crn:aic:*:file::file:**"]},
+    {"sid": "NoSecretsNoIam", "effect": "deny", "actions": ["vault:*", "iam:*"],
+     "resources": ["crn:aic:*:vault::*:**", "crn:aic:*:iam::*:**"]}
+  ]
+}

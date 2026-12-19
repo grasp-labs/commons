@@ -27,7 +27,7 @@ publishes `ds.core.config.resource.changed.v1` on Kafka. IAM: `config:<operation
 | Compute | `/clone/`, `/workflow/`, `/workflow/task/`, `/pipeline/`, `/runtime-profile/` |
 | Triggers | `/schedule/`, `/event/`, `/map/{clone,workflow,pipeline}-{schedule,event}/`, `/map/workflow-task-dependency/` |
 | Queue audit | `/enqueued-job/` |
-| AI policy | `/llm/{profile,model,provider,tool,skill,mcp-server,mount,policy-tier,rate-limit-tier,governance-approval}/` |
+| AI policy | `/llm/{profile,model,provider,tool,skill,mcp-server,mount,rate-limit-tier,governance-approval,governance-consent}/` |
 | Billing, learning | `/billing/*`, `/exam/*` |
 
 Tool paths are plural (`/config/linked-services`, `/config/maps/workflow-schedules`); pipelines,
@@ -79,6 +79,8 @@ Linked service = how to reach a source; credentials are vault references (`commo
 `soap`, `xledger`, `simployer`, `powerofficego`, `unimicro`, `tripletex`
 (`ds.resource.linked-service.<type>`). Dataset = what to read or publish
 (`ds.resource.dataset.<type>`, gold = `aic-gold`). Full flow: `commons-datalake`.
+Dataset-to-dataset sync outside the lake: `commons-clone`. New backend plugins:
+`commons-provider`.
 
 ## LLM policy
 

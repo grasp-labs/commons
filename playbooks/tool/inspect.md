@@ -5,7 +5,7 @@ domain: tool
 description: Playbook for the inspect tool, covering model reads of stored images and documents, targeted questions, supported formats and limits, long-answer overflow, and treating the answer as a reading rather than ground truth.
 when_to_use: Read a stored image or document whose bytes you cannot read directly, such as a PNG, scanned PDF, or spreadsheet, by asking a question about it.
 prefer_skills: []
-related_tools: [inspect, generate_image, frames, plot, cat, ls]
+related_tools: [inspect, generate_image, frames, plot, report, export, cat, ls]
 examples: []
 ---
 
@@ -18,7 +18,8 @@ access and leaves it untouched.
 - Images: png, jpeg, gif, webp (stored uploads, `generate_image` results,
   `frames` output).
 - Documents: pdf, docx, doc, xlsx, xls, csv, html, txt, md.
-- Plot visuals; address one cell as `/files/<uuid>/cells/<id>`.
+- Plot visuals (`version: 2`), answered from their tables; address one
+  row as `/files/<uuid>/tables/<t>/rows/<r>`.
 - The model enforces its own per-format size ceilings, which are lower
   for images and text-based documents. A refusal is `validation` and
   names the type or limit that applied.

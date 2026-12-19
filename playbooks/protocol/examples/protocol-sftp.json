@@ -1,0 +1,91 @@
+{
+  "note": "Bodies for `write /config/linked-services` and `write /config/datasets`. Hosts, names, ids, paths and vault keys are placeholders. Field names match ds-protocol-sftp-py-lib 0.1.0. Every SFTP dataset carries both `serializer` and `deserializer`: the API requires them for this type.",
+  "linked_services": [
+    {
+      "name": "example-sftp-password",
+      "type": "ds.resource.linked-service.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "sftp.example.com",
+        "port": 22,
+        "username": "<user>",
+        "password": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}",
+        "host_key_validation": true,
+        "host_key_fingerprint": "<base64 MD5 fingerprint of the server host key>",
+        "timeout": 15
+      }
+    },
+    {
+      "name": "example-sftp-private-key",
+      "type": "ds.resource.linked-service.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "sftp.example.com",
+        "username": "<user>",
+        "private_key": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}",
+        "passphrase": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}",
+        "host_key_fingerprint": "<base64 MD5 fingerprint of the server host key>"
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "example-read-csv-by-pattern",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"folder_path": "/inbound", "file_name": "orders_*.csv"},
+      "serializer": {"format": "csv", "kwargs": {"index": false, "sep": ";"}},
+      "deserializer": {"format": "csv", "kwargs": {"sep": ";"}}
+    },
+    {
+      "name": "example-write-one-json-file",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"folder_path": "/outbound/customers", "file_name": "customers.json"},
+      "serializer": {"format": "json", "kwargs": {"orient": "records"}},
+      "deserializer": {"format": "json", "kwargs": {"orient": "records"}}
+    },
+    {
+      "name": "example-list-with-content",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"folder_path": "/inbound", "file_name": "*", "list": {"download": true}},
+      "serializer": {"format": "binary", "kwargs": {"column": "content"}},
+      "deserializer": {"format": "binary", "kwargs": {"column": "content"}}
+    },
+    {
+      "name": "example-move-to-archive",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {
+        "folder_path": "/inbound",
+        "file_name": "orders_2026-01-31.csv",
+        "rename": {"new_folder_path": "/archive", "new_file_name": "orders_2026-01-31.csv", "overwrite": false}
+      },
+      "serializer": {"format": "csv", "kwargs": {"index": false}},
+      "deserializer": {"format": "csv", "kwargs": {}}
+    }
+  ],
+  "task_settings_fragments": [
+    {
+      "note": "One file per call: keep the whole input in one batch. The upsert task defaults to batch_size 1, which would overwrite the file once per row.",
+      "type": "ds.workflow.task.io.upsert.dataset",
+      "settings": {"batch_size": 0}
+    },
+    {
+      "note": "Create fails with 409 when the file exists. batch_size 0 is the create task default.",
+      "type": "ds.workflow.task.io.create.dataset",
+      "settings": {"batch_size": 0}
+    }
+  ]
+}

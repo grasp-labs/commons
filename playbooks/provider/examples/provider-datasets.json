@@ -1,0 +1,73 @@
+{
+  "note": "Bodies for `write /config/datasets`. Names, ids, hosts and paths are placeholders. `linked_service_id` is the id of an existing linked service: postgresql for the postgresql dataset, azure-storage-account for azure-table and azure-blob, sftp for sftp, http for http. Serde blocks follow the per-type rule: forbidden for postgresql and azure-table, required for sftp and azure-blob, optional for http. Settings field names match ds-provider-postgresql-py-lib 0.1.0, ds-provider-azure-py-lib 0.1.0-beta.2, ds-protocol-sftp-py-lib 0.1.0 and ds-protocol-http-py-lib 0.1.0.",
+  "datasets": [
+    {
+      "name": "example-postgresql-table",
+      "type": "ds.resource.dataset.postgresql",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {
+        "schema": "public",
+        "table": "customers",
+        "read": {"columns": ["customer_id", "name", "updated_at"], "filters": {"status": "active"}},
+        "update": {"identity_columns": ["customer_id"]},
+        "upsert": {"identity_columns": ["customer_id"]},
+        "delete": {"identity_columns": ["customer_id"]}
+      }
+    },
+    {
+      "name": "example-azure-table",
+      "type": "ds.resource.dataset.azure-table",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"table_name": "customers"}
+    },
+    {
+      "name": "example-azure-blob-csv",
+      "type": "ds.resource.dataset.azure-blob",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"container_name": "exports", "blob_name": "customers/customers.csv"},
+      "serializer": {"format": "csv", "kwargs": {"index": false}},
+      "deserializer": {"format": "csv", "kwargs": {}}
+    },
+    {
+      "name": "example-sftp-json-file",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"folder_path": "/outbound", "file_name": "customers.json"},
+      "serializer": {"format": "json", "kwargs": {"orient": "records"}},
+      "deserializer": {"format": "json", "kwargs": {"orient": "records"}}
+    },
+    {
+      "name": "example-http-get-by-id",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://api.example.com/v1/customers/{customer_id}",
+        "path_params": {"customer_id": "<set per run through task overrides>"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    }
+  ],
+  "task_settings_fragments": [
+    {
+      "note": "Upsert task: with batch_size 0 the whole input is one upsert call. The task default is 1 (one call per row).",
+      "type": "ds.workflow.task.io.upsert.dataset",
+      "settings": {"batch_size": 0}
+    },
+    {
+      "note": "Overrides replace whole top-level dataset settings keys for this run. In create, update, upsert and delete tasks a `$.column` string takes the value from the first row of the batch.",
+      "type": "ds.workflow.task.io.create.dataset",
+      "settings": {"batch_size": 1, "overrides": {"path_params": {"customer_id": "$.customer_id"}}}
+    }
+  ]
+}

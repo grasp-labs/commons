@@ -1,0 +1,9 @@
+{
+  "name": "FinanceLedgerAllOwners",
+  "status": "active",
+  "statements": [
+    {"sid": "FinanceRows", "effect": "allow",
+     "actions": ["fetch:listDataset", "fetch:getDataset", "fetch:query", "fetch:export"],
+     "resources": ["crn:aic::fetch::dataset:gold/<ledger-dataset-id>/*/department=finance/**"]}
+  ]
+}

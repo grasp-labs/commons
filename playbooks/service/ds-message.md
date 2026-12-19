@@ -14,7 +14,8 @@ workers. From a tool session, fire with `run` (see the `run` playbook);
 it reads the config, picks the topic, and publishes here. Call the API
 directly only when no tool session exists:
 `POST /api/message/v1/message/<topic>/` with
-`{"id": "<block uuid>", "payload": <optional JSON>}`.
+`{"id": "<block uuid>", "payload": <optional JSON>}`, plus `owner_id` on
+the pipeline topic.
 
 ## Topics
 
@@ -48,14 +49,20 @@ decides how `id` is read, so a workflow id sent to the clone topic is a
   `{"strategy_policy": {"load_mode": "snapshot|incremental",
   "publish_mode": "upsert|replace"}}`. Anything else is a 422 naming the
   field.
+- **`owner_id` is required on the pipeline topic** and refused elsewhere
+  (422). It must be one of the pipeline's mapped owners
+  (`/config/maps/pipeline-owners`, 422 otherwise); `pipeline.owner_id` is
+  not used.
 - The event's `session_id` is the caller's `X-Session-ID` (a new one when
-  absent); `owner_id` comes from the block.
+  absent).
 
 ## Authorization: two grants
 
 1. `message:createMessage` on the topic. Missing: **403**.
 2. `config:getWorkflow` / `config:getClone` / `config:getPipeline` on the
-   block, applied as the read's filter. Missing: **404**.
+   block, applied as the read's filter. A pipeline also needs
+   `config:getOwner` on `crn:{tenant}::config::owner:{owner_id}`; the
+   mapping grants nothing. Missing: **404**.
 
 A 404 therefore means "not visible to you" as often as "does not exist".
 Confirm with `cat /config/workflows/<uuid>` under the same identity before
@@ -68,6 +75,7 @@ concluding the block is gone. Revoking the config read revokes firing.
 | 200 | Published | Track the job (below) |
 | 422 on `id` | No block id in the body | Send `id` |
 | 422 on `payload...` | Invalid JSON or bad pipeline strategy | Fix payload |
+| 422 on `owner_id` | Missing on a pipeline, sent elsewhere, or not mapped | Send a mapped owner |
 | 403 / 404 | Grant missing (see above) | Ask for the grant |
 | 429 | Service overloaded | Wait `Retry-After` |
 | 502 | Broker refused the event | Check jobs before retrying |
@@ -97,7 +105,7 @@ two runs.
 
 - `workflow_id` and `clone_id` are deprecated aliases for `id`. Send `id`.
 - Schedules and events are not fired here. A schedule fires its workflow
-  on its own. Webhooks arrive through ds-ingress (see the `ds-ingress`
+  on its own. Webhooks arrive through ds-ingress (see the `event`
   playbook).
-- Under the default governance tiers, `run` is P2: the user confirms
-  before the publish happens.
+- Under the default rules, `run` asks: a person approves before the
+  publish happens.

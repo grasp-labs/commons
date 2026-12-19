@@ -1,0 +1,12 @@
+{
+  "name": "InvoicePipelineEngineer",
+  "status": "active",
+  "statements": [
+    {"sid": "PipelineRuns", "effect": "allow",
+     "actions": ["fetch:listDataset", "fetch:getDataset", "fetch:query"],
+     "resources": ["crn:aic::fetch::dataset:*/<pipeline-id>/*"]},
+    {"sid": "PublishedGold", "effect": "allow",
+     "actions": ["fetch:listDataset", "fetch:getDataset", "fetch:query"],
+     "resources": ["crn:aic::fetch::dataset:gold/<gold-dataset-id>"]}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.aic-project/commons",
+  "title": "AI Commons",
+  "description": "Governed multi-tenant MCP tools for data, files, compute, media, web search, and messaging.",
+  "version": "1.0.0",
+  "websiteUrl": "https://www.aic-project.com",
+  "repository": {
+    "url": "https://github.com/grasp-labs/commons",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.aic-project.com/api/ai-gateway/v1/mcp"
+    }
+  ]
+}

@@ -29,7 +29,7 @@ resource back, do not use `rm`; use `write {"status": "deleted"}`.
   immutable.
 - A file's content and thumbnail cannot be deleted separately; `rm
   /files/<uuid>` removes the file.
-- Expect a P2 pause: by default every `rm` asks the user to confirm before
+- Expect a pause: by default every `rm` asks a person to approve before
   it executes.
 
 ## IAM: deletes are revocations

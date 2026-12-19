@@ -1,0 +1,54 @@
+{
+  "note": "Ids and vault keys are placeholders. Each token is its own vault secret. Write the linked service to /config/linked-services first, then each dataset to /config/datasets with the returned id. Do not send serializer.",
+  "linked_services": [
+    {
+      "name": "tripletex",
+      "status": "active",
+      "type": "ds.resource.linked-service.tripletex",
+      "settings": {
+        "consumer_token": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<consumer_token_secret_id>/prod}",
+        "employee_token": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<employee_token_secret_id>/prod}",
+        "client_id": "0",
+        "host": "https://tripletex.no/v2",
+        "session_token_ttl_days": 1
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "tripletex customers",
+      "status": "active",
+      "type": "ds.resource.dataset.tripletex",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "product_name": "customer",
+        "read": {"count": 5000}
+      }
+    },
+    {
+      "name": "tripletex balance sheet",
+      "status": "active",
+      "type": "ds.resource.dataset.tripletex",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "product_name": "balance_sheet",
+        "read": {"count": 5000, "date_from": "2"}
+      }
+    },
+    {
+      "name": "tripletex custom path",
+      "status": "active",
+      "type": "ds.resource.dataset.tripletex",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "read": {
+          "path": "ledger/account",
+          "fields": ["id", "number", "name", "isInactive"],
+          "pagination": "offset",
+          "changed_since": false,
+          "count": 1000
+        }
+      }
+    }
+  ]
+}

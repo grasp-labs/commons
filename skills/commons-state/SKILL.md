@@ -7,6 +7,9 @@ description: ds-state on Commons. Compute-block job status, pipeline stages, run
 
 `https://grasp-daas.com/api/state[-dev]/v1`. IAM: `state:<operationId>`.
 
+> `feat/agent` is not released. It adds the context routes, state revisions,
+> and `agent` job type below; verify the deployed OpenAPI before using them.
+
 ## Jobs (read-only)
 
 | Call | Use |
@@ -18,7 +21,7 @@ description: ds-state on Commons. Compute-block job status, pipeline stages, run
 | `GET /cb-stage/` | Pipeline stages (bronze, silver, gold) per run |
 
 Status: `new` → `requested` → `dispatched` → `queued` → `running` → `completed` | `failed` |
-`cancelled`. `type`: `clone`, `pipeline`, `workflow`. Other filters: `request_id`, `session_id`,
+`cancelled`. `type`: `clone`, `pipeline`, `workflow`; `feat/agent` adds `agent`. Other filters: `request_id`, `session_id`,
 `latest_per_config`, `omit` (drop heavy fields).
 
 Tools: `status /state/jobs/<id>`; history `find /state/jobs {owner: <config id>, status: "failed", mtime: "-24h"}`.
@@ -43,3 +46,17 @@ Tools: `status /state/jobs/<id>`; history `find /state/jobs {owner: <config id>,
 
 Use namespaced keys (`<app>/<purpose>/<id>`) and `ttl_seconds` for temporary state. Never store
 secrets here; use vault. Tools: `ls /state`, `cat /state/<id>`, `grep {path: "/state"}`.
+
+On `feat/agent`, state responses include `revision`; send it as `If-Match` on
+`PATCH`, `PUT`, or `DELETE`. A stale value returns 412.
+
+## Shared context (`feat/agent`)
+
+| Call | IAM action | Use |
+|---|---|---|
+| `GET` / `POST /context/` | `state:listContext` / `state:createContext` | List or create a TTL-bound, ACL-protected log |
+| `GET` / `PATCH` / `DELETE /context/{id}/` | `state:getContext` / `state:patchContext` / `state:deleteContext` | Read, close, or delete context |
+| `GET` / `POST /context/{id}/entry/` | `state:listContextEntry` / `state:createContextEntry` | Read after `seq` or append an entry |
+
+Entry `last_seq` is the ETag. Use it in `If-Match` for concurrent append;
+412 means reload and retry. A2A `contextId` maps to the context UUID.

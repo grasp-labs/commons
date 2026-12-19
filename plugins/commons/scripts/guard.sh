@@ -78,6 +78,9 @@ case $tool in
     (( ${max:-100} <= 100 )) || reply ask "query returns up to $max rows into Claude's context." ;;
   plot)
     [[ $mode == metadata && -n $(arg sql) ]] && reply deny "data_access=metadata blocks SQL results." ;;
+  export)
+    [[ $mode == metadata && -n $(arg sql) ]] && reply deny "data_access=metadata blocks SQL results."
+    reply ask "$env: export stores a new file in ds-file." ;;
   cat | info)
     [[ $path =~ ^/files/[^/]+/content || $path =~ ^/state/[0-9a-fA-F-]{36} ]] && content "the content of $path" ;;
   extract | transcribe | inspect) content "the content of $path" ;;

@@ -1,0 +1,29 @@
+{
+  "note": "Ids, account numbers, key ids and vault keys are placeholders. Write the linked service to /config/linked-services first, then the dataset to /config/datasets with the returned id.",
+  "linked_services": [
+    {
+      "name": "aws data account",
+      "status": "active",
+      "type": "ds.resource.linked-service.aws",
+      "settings": {
+        "account_id": "123456789012",
+        "access_key_id": "AKIAIOSFODNN7EXAMPLE",
+        "access_key_secret": "@{get_secret, /ds/vault/aws_ssm/<tenant_id>/<secret_id>/prod}",
+        "region": "eu-north-1"
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "product cart read",
+      "status": "active",
+      "type": "ds.resource.dataset.grasp-cart",
+      "linked_service_id": "<aws linked service uuid>",
+      "settings": {
+        "owner_id": "<owner uuid>",
+        "product_group_name": "<product group>",
+        "product_name": "<product>"
+      }
+    }
+  ]
+}

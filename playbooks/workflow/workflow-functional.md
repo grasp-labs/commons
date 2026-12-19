@@ -17,25 +17,22 @@ examples: [playbook/workflow/examples/workflow-functional.json]
 | Email | `ds.workflow.task.functional.notification.email` | `named_inputs`, map, optional |
 | Collect errors | `ds.workflow.task.operational.analytics.collect-errors` | none |
 
-Bindings and edges work as in the `workflow-python` playbook. Full payloads:
+Bindings and dependency rows: `workflow-bindings`. Full payloads:
 `playbook/workflow/examples/workflow-functional.json`.
 
 ## Runtime values
 
 Task settings (except `variables`) are rendered just before a task runs. A
-string value is replaced only when the whole value is a reference:
-
-- `#/variables/<name>` and `#/variables/<name>/$.<path>`: workflow
-  `settings.variables`, plus `run_id`, `session_id`, `pipeline_id`,
-  `tenant_id`.
-- `#/tasks/<uuid>/<field>` with `field` one of `status`, `success`,
-  `failure`, `metadata`, `result`; add `/$.<path>` to select inside. On a
-  DataFrame, `$.rows.0.total` is the first row's `total`.
-- `@{builtin, arg, ...}`, e.g. `@{get_iso_timestamp_now}`.
+string value is replaced only when the whole value is `#/variables/<name>`,
+`#/tasks/<uuid>/<field>` (add `/$.<path>` to select inside; on a DataFrame,
+`$.rows.0.total` is the first row's `total`) or `@{builtin, arg, ...}`. The
+trigger body is `#/variables/payload`.
 
 Text around a reference is not substituted: `"Total: #/variables/x"` stays
-literal. A missing variable or task fails the task. A `#/tasks/` target must
-already have run, so make it an `upstream` ancestor.
+literal; build it with `@{str_join, 'Total: ', #/variables/x}` (arguments
+split on every comma). A missing variable or task fails the task. A
+`#/tasks/` target must already have run. An ancestor path is enough; a skipped or later task fails the reference. Full
+rules: `workflow-context-references`.
 
 ## Input source
 
@@ -69,11 +66,12 @@ Settings: `subject`, `content`, `content_type` (`html` or `text`),
 - Dynamic text: build it upstream (a `python` task returning one row with a
   `body` column) and set `content` to `#/tasks/<uuid>/success/$.rows.0.body`.
 - Delivery is not verified. A Graph or network error is logged and the task
-  still succeeds; an empty `to_recipients` sends nothing and succeeds. Confirm
-  delivery once by hand before relying on a new notification.
+  still succeeds; an empty `to_recipients` sends nothing and succeeds. Only
+  missing platform mail credentials fail the task. Confirm delivery once by
+  hand before relying on a new notification.
 - Typical wiring: email with `condition: any-failure` after critical tasks,
   or after a channel guard on a write's failure channel (see
-  `workflow-control`).
+  `workflow-run-conditions`, `workflow-control`).
 
 ## Reporting errors
 

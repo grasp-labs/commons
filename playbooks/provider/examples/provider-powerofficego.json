@@ -1,0 +1,42 @@
+{
+  "note": "Ids and vault keys are placeholders. Each of the three keys is its own vault secret. Write the linked service to /config/linked-services first, then each dataset to /config/datasets with the returned id. Do not send serializer or deserializer.",
+  "linked_services": [
+    {
+      "name": "powerofficego client",
+      "status": "active",
+      "type": "ds.resource.linked-service.powerofficego",
+      "settings": {
+        "application_key": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<application_key_secret_id>/prod}",
+        "client_id": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<client_key_secret_id>/prod}",
+        "subscription_key": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<subscription_key_secret_id>/prod}"
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "powerofficego trial balance",
+      "status": "active",
+      "type": "ds.resource.dataset.powerofficego",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "data_product": "TrialBalance",
+        "read": {
+          "page_size": 5000,
+          "fields": ["AccountNo", "AccountName", "Balance"]
+        }
+      }
+    },
+    {
+      "name": "powerofficego customers",
+      "status": "active",
+      "type": "ds.resource.dataset.powerofficego",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "data_product": "Customers",
+        "read": {
+          "page_size": 20000
+        }
+      }
+    }
+  ]
+}

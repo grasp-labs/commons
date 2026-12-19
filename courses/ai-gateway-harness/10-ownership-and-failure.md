@@ -12,7 +12,7 @@ it breaks?*
 | Service | Owns | Does not own |
 |---|---|---|
 | **ds-ai-gateway** | the loop, discovery, working set, skill execution, gates, ledger writes, session summaries, saved facts, MCP client | any table schema, tool execution |
-| **ds-config** | the database, every `llm_*` table and migration, the user-facing APIs (skills, MCP servers, ratings, governance decisions) | runtime behaviour |
+| **ds-config** | the database, every `llm_*` table and migration, the user-facing APIs (skills, MCP servers, ratings, approvals and consents) | runtime behaviour |
 | **ds-tools** | the tool catalogue and tool execution | skills, rankings |
 | **ds-ranker-refresh** | turning the ledger into stats (every 5 min), ledger retention | user APIs |
 | **ds-skill-sink** | storing conversations from Kafka, erasing deleted users | ranking |
@@ -110,13 +110,13 @@ by keyword fit, Acme's success rates, recency and admin priority.
 `mcp_tripletex__search_invoices` comes first. `expand_tool` loads it within the
 token budget.
 
-The call passes the allowlist, plan posture (it is a read), governance (P0) and
-the rate limit, then IAM. The gateway exchanges Kari's token for her Tripletex
+The call passes the allowlist, plan posture (it is a read), Acme's rules (allow)
+and the rate limit, then IAM. The gateway exchanges Kari's token for her Tripletex
 token and calls Tripletex. The ledger records `invoke` and `success`.
 
-The model then calls `write` to `/reports/...`. That is P2 for Acme, so the loop
-pauses and asks Kari to reply yes. She does, the gateway verifies the signed
-token and runs the write, and the model reports the result.
+The model then calls `write` to `/reports/...`. Acme's rules ask about that, so
+the turn ends and asks Kari to reply yes. She does, the gateway passes her yes
+on to ds-config and runs the write as her, and the model reports the result.
 
 At the end, the run's calls are labelled `user_kept`, a session summary is saved
 for `recall`, and the conversation goes to Kafka. The response carries

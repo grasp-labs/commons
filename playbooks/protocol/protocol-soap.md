@@ -10,7 +10,7 @@ examples: [playbook/protocol/examples/protocol-soap.json]
 ---
 # SOAP protocol
 
-`ds.resource.linked-service.soap` loads a WSDL and authenticates; `ds.resource.dataset.soap` calls exactly one operation on it. REST/JSON: see **protocol-http**. Shapes: `playbook/protocol/examples/protocol-soap.json`.
+`ds.resource.linked-service.soap` loads a WSDL and authenticates; `ds.resource.dataset.soap` calls exactly one operation on it. REST/JSON: see `protocol-http`. Shapes: `playbook/protocol/examples/protocol-soap.json`. Record rules: `provider-connections`, `provider-datasets`, `provider-serde`.
 
 Fetch the WSDL first: operation, parameter and type names are case-sensitive and cannot be guessed.
 
@@ -26,12 +26,12 @@ Fetch the WSDL first: operation, parameter and type names are case-sensitive and
 
 `wsdl` (required), `auth_type` (case-sensitive) and exactly one block; leave others `null`.
 
-| `auth_type` | Block: required (+optional) | Behaviour |
-| --- | --- | --- |
-| `Basic` | `basic`: `username`, `password` | HTTP Basic on transport |
-| `BasicWithTokenExchange` | `basic_with_token_exchange`: `auth_wsdl`, `username`, `password`, `auth_method`, `credential_param_key` (+`auth_method_kwargs`) | Calls `auth_method(username, password, **auth_method_kwargs)` on `auth_wsdl` with Basic auth; injects `{credential_param_key: result}` into every call |
-| `CookieSession` | `cookie_session`: `auth_wsdl`, `credentials` (+ options below, `auth_method_kwargs`, `session_check_method_kwargs`) | SOAP login on the data client's HTTP session; session cookie reused |
-| `ParameterBased` | `parameter_based`: `auth_param_key1`, `auth_param_value1` (+ pairs 2, 3) | Pairs injected as body params; a pair needs both key and value or is dropped |
+|`auth_type`|Block: required (+optional)|Behaviour|
+|---|---|---|
+|`Basic`|`basic`: `username`, `password`|HTTP Basic on transport|
+|`BasicWithTokenExchange`|`basic_with_token_exchange`: `auth_wsdl`, `username`, `password`, `auth_method`, `credential_param_key` (+`auth_method_kwargs`)|Calls `auth_method(username, password, **auth_method_kwargs)` on `auth_wsdl` with Basic auth; injects `{credential_param_key: result}` into every call|
+|`CookieSession`|`cookie_session`: `auth_wsdl`, `credentials` (+ options below, `auth_method_kwargs`, `session_check_method_kwargs`)|SOAP login on the data client's HTTP session; session cookie reused|
+|`ParameterBased`|`parameter_based`: `auth_param_key1`, `auth_param_value1` (+ pairs 2, 3)|Pairs injected as body params; a pair needs both key and value or is dropped|
 
 **Always set `auth_test_method`** (cheap, side-effect-free op; add `auth_test_method_params`). `connect()` calls it with the auth body params and raises `Connection test failed: …` on failure. If `null`, bad credentials surface only at the first data call.
 
@@ -48,17 +48,17 @@ Fetch the WSDL first: operation, parameter and type names are case-sensitive and
 
 ## Secrets and runtime values
 
-- Secrets: `@{get_secret, /ds/vault/...}`, substituted by ds-workflow-dispatcher inside any string.
-- Create task: `$.column` in `kwargs` resolves from the first row of each batch (`batch_size`, 0 = whole input). One call per row: `batch_size: 1`. Read task: no `$.`; use task `settings.overrides` with `#/variables/<name>` (replaces the whole `kwargs`).
+- Secrets: `@{get_secret, /ds/vault/...}` (`provider-connections`).
+- Create task: `$.column` in `kwargs` resolves from the first row of each batch (`batch_size: 1` = one call per row). Read task: no `$.`; use task `overrides` with `#/variables/<name>` (replaces the whole `kwargs`). See `workflow-io`.
 
 ## Common failures
 
-| Error | Cause |
-| --- | --- |
-| `Failed to reach the WSDL endpoint` | Wrong URL or blocked egress |
-| `Failed to initialise SOAP client: …` | WSDL fetched but not parsed |
-| `… auth settings are missing …` | Block for `auth_type` absent |
-| `Credential exchange failed: …` | Wrong `auth_wsdl`/`auth_method`/credentials/kwargs |
-| `Cookie session authentication failed: …` | Bad `credential_type`, `credentials` keys or `auth_method` |
-| `SOAP call failed for method X: …` | Unknown `method`, kwargs mismatch, or key collision with auth params |
-| Auth OK, calls fault | Wrong `credential_param_key`/`auth_param_key*` |
+|Error|Cause|
+|---|---|
+|`Failed to reach the WSDL endpoint`|Wrong URL or blocked egress|
+|`Failed to initialise SOAP client: …`|WSDL fetched but not parsed|
+|`… auth settings are missing …`|Block for `auth_type` absent|
+|`Credential exchange failed: …`|Wrong `auth_wsdl`/`auth_method`/credentials/kwargs|
+|`Cookie session authentication failed: …`|Bad `credential_type`, `credentials` keys or `auth_method`|
+|`SOAP call failed for method X: …`|Unknown `method`, kwargs mismatch, or key collision with auth params|
+|Auth OK, calls fault|Wrong `credential_param_key`/`auth_param_key*`|

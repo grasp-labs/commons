@@ -58,13 +58,13 @@ now takes one call.
 ### Each step is still governed
 
 Running a skill is not a back door. Every step goes through the same gates as a
-tool the model called directly: the allowlist, plan posture, governance tiers,
+tool the model called directly: the allowlist, plan posture, access rules,
 rate limits, and recording (lesson 7). If a step fails, the skill stops and
 returns one error.
 
-If any step needs a P2 confirmation, the gateway asks **once, up front**, and
-lists every governed step. The approval is tied to that exact skill *revision*,
-so an edited skill needs a fresh approval.
+If a rule asks about any step, the gateway asks **once, up front**, for every
+step whose arguments are known, and one yes runs them all. A step that needs an
+earlier step's output is asked about when it is reached.
 
 ### Only runnable skills are offered
 
@@ -178,8 +178,8 @@ returns tools and skills.
 
 1. A skill's second step needs the file id the first step creates. How does the
    skill express that?
-2. Can a model use a skill to run a `write` that Acme's policy requires Kari to
-   confirm, without asking her?
+2. Can a model use a skill to run a `write` that Acme's rules ask Kari about,
+   without asking her?
 3. A candidate skill has a 100% success rate. Will discovery offer it?
 4. Why does a new tenant benefit from playbooks more than from skills?
 
@@ -187,8 +187,8 @@ returns tools and skills.
 
 1. The first step sets `bind_output_to` (say `created`), and the second step
    uses `{{created.<field>}}`.
-2. No. Every step goes through the normal gates. The P2 confirmation is asked
-   once at the start of the skill and lists every governed step.
+2. No. Every step goes through the normal gates. The question is asked once at
+   the start of the skill and lists the steps that wait.
 3. No. Only `active` skills are discoverable; an admin must promote it first.
 4. A new tenant has no history, so nothing has been captured yet. A playbook is
    written by a person and works from day one.

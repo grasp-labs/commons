@@ -1,0 +1,160 @@
+{
+  "note": "Two variants. Write order for both: tasks under /config/workflows/<workflow-uuid>/tasks (workflow_id comes from the path), then one row per edge to /config/maps/workflow-task-dependencies. The choice needs the ids of its branch tasks, so write the branch tasks first. Ids are placeholders for values returned by earlier writes.",
+  "guard_variant": {
+    "tasks": [
+      {
+        "name": "Read new orders",
+        "version": "1.0.0",
+        "status": "active",
+        "type": "ds.workflow.task.io.read.dataset",
+        "dataset_id": "<orders-dataset-uuid>",
+        "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+        "bindings": [],
+        "condition": "all-success",
+        "severity": "critical",
+        "breakpoint": false
+      },
+      {
+        "name": "Only if orders",
+        "version": "1.0.0",
+        "description": "Skipped when the read returned no rows; a skip does not fail the job",
+        "status": "active",
+        "type": "ds.workflow.task.control.condition.channel-guard",
+        "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+        "bindings": [
+          {
+            "source": {"kind": "task-ref", "ref": {"id": "<read-task-uuid>", "name": "Read new orders"}, "channel": "success"},
+            "target": {"kind": "port", "port": "input"}
+          }
+        ],
+        "condition": "all-success",
+        "severity": "minor",
+        "breakpoint": false
+      },
+      {
+        "name": "Post orders",
+        "version": "1.0.0",
+        "description": "Gated: depends on the guard and binds the guard, not the read",
+        "status": "active",
+        "type": "ds.workflow.task.io.create.dataset",
+        "dataset_id": "<target-dataset-uuid>",
+        "settings": {
+          "batch_size": 0,
+          "retry": 3,
+          "interval": 5,
+          "backoff": 2,
+          "include_error_columns": false,
+          "overrides": {},
+          "timeout": null,
+          "variables": {}
+        },
+        "bindings": [
+          {
+            "source": {"kind": "task-ref", "ref": {"id": "<guard-task-uuid>", "name": "Only if orders"}, "channel": "success"},
+            "target": {"kind": "port", "port": "input"}
+          }
+        ],
+        "condition": "all-success",
+        "severity": "critical",
+        "breakpoint": false
+      }
+    ],
+    "dependencies": [
+      {"workflow_task_id": "<guard-task-uuid>", "dependency_id": "<read-task-uuid>"},
+      {"workflow_task_id": "<post-task-uuid>", "dependency_id": "<guard-task-uuid>"}
+    ]
+  },
+  "else_branch_variant": {
+    "tasks": [
+      {
+        "name": "Read new orders",
+        "version": "1.0.0",
+        "status": "active",
+        "type": "ds.workflow.task.io.read.dataset",
+        "dataset_id": "<orders-dataset-uuid>",
+        "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+        "bindings": [],
+        "condition": "all-success",
+        "severity": "critical",
+        "breakpoint": false
+      },
+      {
+        "name": "Post orders",
+        "version": "1.0.0",
+        "description": "Rows branch: depends on the choice, binds its data from the read",
+        "status": "active",
+        "type": "ds.workflow.task.io.create.dataset",
+        "dataset_id": "<target-dataset-uuid>",
+        "settings": {
+          "batch_size": 0,
+          "retry": 3,
+          "interval": 5,
+          "backoff": 2,
+          "include_error_columns": false,
+          "overrides": {},
+          "timeout": null,
+          "variables": {}
+        },
+        "bindings": [
+          {
+            "source": {"kind": "task-ref", "ref": {"id": "<read-task-uuid>", "name": "Read new orders"}, "channel": "success"},
+            "target": {"kind": "port", "port": "input"}
+          }
+        ],
+        "condition": "all-success",
+        "severity": "critical",
+        "breakpoint": false
+      },
+      {
+        "name": "Mail no orders",
+        "version": "1.0.0",
+        "description": "Empty branch: depends on the choice, binds nothing",
+        "status": "active",
+        "type": "ds.workflow.task.functional.notification.email",
+        "settings": {
+          "subject": "No new orders",
+          "content": "The order read returned no rows.",
+          "content_type": "text",
+          "to_recipients": ["ops@example.com"],
+          "cc_recipients": null,
+          "attachment": false,
+          "timeout": null,
+          "variables": {}
+        },
+        "bindings": [],
+        "condition": "all-success",
+        "severity": "minor",
+        "breakpoint": false
+      },
+      {
+        "name": "Rows or not",
+        "version": "1.0.0",
+        "status": "active",
+        "type": "ds.workflow.task.control.condition.choice",
+        "settings": {
+          "expression": "len({{rows}}) > 0",
+          "choices": [
+            {"type": "rule", "value": true, "downstream": {"id": "<post-task-uuid>", "name": "Post orders"}},
+            {"type": "default", "downstream": {"id": "<mail-task-uuid>", "name": "Mail no orders"}}
+          ],
+          "timeout": null,
+          "variables": {}
+        },
+        "bindings": [
+          {
+            "source": {"kind": "task-ref", "ref": {"id": "<read-task-uuid>", "name": "Read new orders"}, "channel": "success"},
+            "target": {"kind": "port", "port": "inputs", "entry": "rows"}
+          }
+        ],
+        "condition": "all-success",
+        "severity": "critical",
+        "breakpoint": false
+      }
+    ],
+    "dependencies": [
+      {"workflow_task_id": "<choice-task-uuid>", "dependency_id": "<read-task-uuid>"},
+      {"workflow_task_id": "<post-task-uuid>", "dependency_id": "<choice-task-uuid>"},
+      {"workflow_task_id": "<mail-task-uuid>", "dependency_id": "<choice-task-uuid>"}
+    ]
+  }
+}

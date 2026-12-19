@@ -25,7 +25,7 @@ schemas get a hint naming the right move.
   strategy: `{"strategy_policy": {"load_mode": "snapshot|incremental",
   "publish_mode": "upsert|replace"}}`. An explicit `null` is forwarded as
   a value; omit the key for no runtime input.
-- Every fire is P2: the gateway pauses for user approval before
+- By default every fire asks: it waits for a person's approval before
   dispatching.
 - Compute is asynchronous. The response carries a `/state/jobs/<id>`
   handle; poll it with `status` (cheap, built for loops), `cat` it for

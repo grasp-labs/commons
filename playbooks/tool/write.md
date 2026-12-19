@@ -28,10 +28,9 @@ deliberately. KG nodes have no `replace`: their PUT already merges.
    no upsert-by-name.** A write to a container always creates; it never
    finds and updates an existing resource with the same name.
 3. Expect a pause. By default, writes to `/state`, `/kg`, `/files`,
-   `/config` and `/vault` are P2: the user confirms a preview before the
-   write executes. `/config/billing/**` and `/config/llm/**` are P3 (asynchronous sign-off).
-   Batch your intent into fewer,
-   well-formed writes.
+   `/config` and `/vault` ask: a person approves the exact call before it
+   runs. `/config/billing/**`, `/config/llm/**` and `/vault` ask every
+   time. Batch your intent into fewer, well-formed writes.
 
 ## Rules
 

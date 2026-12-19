@@ -13,9 +13,8 @@ examples: [playbook/workflow/examples/workflow-io.json]
 
 A dataset task runs one operation on the dataset set in the task's `dataset_id`.
 The dataset and its linked service decide what the call does: configure them
-with the `protocol-http`, `protocol-soap`, `protocol-graphql`, `provider-microsoft` or `provider-xledger` playbook. This
-playbook covers the task wrapper. Bindings and `upstream` edges work as in the
-`workflow-python` playbook.
+with the `protocol-*` and `provider-*` playbooks. This playbook covers the
+task wrapper. Bindings and dependency rows: `workflow-bindings`.
 
 Type `ds.workflow.task.io.<op>.dataset`, version `1.0.0`. Output: the
 provider's DataFrame on the success channel.
@@ -49,6 +48,8 @@ payload.
 
 - `batch_size` 0 or less sends the whole input as one call; `1` is one call
   per row. Empty input makes no call and succeeds with an empty frame.
+- Set `batch_size` explicitly on `update`, `upsert` and `delete`: their
+  runtime default is `1`, one call per row.
 - Each batch retries on its own: up to `retry + 1` attempts, waiting
   `interval * backoff^(attempt-1)` seconds (a `backoff` below 1 counts as 1).
 - Retried: 408, 429, any 5xx, and any exception without a status code (for
@@ -77,7 +78,7 @@ payload.
 - `ls /config/datasets` finds the dataset; `cat` it before wiring.
 - `write /config/workflows/<uuid>/tasks` creates the task (`workflow_id` comes
   from the path); `write /config/maps/workflow-task-dependencies` adds the
-  `upstream` edge from the producer.
+  dependency row to the producer.
 - Writing per row: `batch_size: 1` with `$.` values in the dataset body or in
   `overrides`. Bulk endpoints: `batch_size: 0` or a page size the API accepts.
 

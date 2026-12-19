@@ -2,17 +2,15 @@
 name: "ds-fetch: datalake access"
 slug: ds-fetch
 domain: service
-description: "Playbook for reading the datalake through ds-fetch: gold datasets versus bronze/silver pipeline runs, discovery before SQL, the DuckDB SELECT dialect and function allowlist, row/size/time limits, history rows, caching and freshness."
-when_to_use: "Answering a question from tenant data in the lakehouse, choosing which dataset or run to read, writing or debugging SQL against /datasets, or explaining a fetch error, truncated result or stale number."
+description: "Playbook for reading the datalake through ds-fetch: gold datasets versus bronze/silver pipeline runs, discovery before SQL, the DuckDB SELECT dialect and function allowlist, row/size/time limits, history rows, caching and freshness, and IAM grants down to owner and partition."
+when_to_use: "Answering a question from tenant data in the lakehouse, choosing which dataset or run to read, writing or debugging SQL against /datasets, explaining a fetch error, truncated result or stale number, or granting lake access by dataset, owner or partition and explaining why two users get different rows."
 prefer_skills: []
-related_tools: [ls, preview, query, text_to_sql]
-examples: []
+related_tools: [ls, preview, query, text_to_sql, plot, export]
+examples: [playbook/service/examples/ds-fetch-access.json, playbook/service/examples/ds-fetch-access-finance.json, playbook/service/examples/ds-fetch-access-pipeline.json]
 ---
 
-ds-fetch runs read-only SQL over the tenant's Parquet lake. Agents reach it
-through `ls /datasets`, `preview`, `query` and `text_to_sql`; see the
-`preview`, `query` and `text_to_sql` playbooks for each tool. This one
-covers how the lake is shaped and how to approach it.
+ds-fetch runs read-only SQL over the tenant's Parquet lake. Each tool has
+its own playbook (`preview`, `query`, `text_to_sql`).
 
 ## What is in the lake
 
@@ -46,9 +44,10 @@ covers how the lake is shaped and how to approach it.
 
 - DuckDB dialect. Exactly one `SELECT` or `WITH … SELECT`, at most
   64 KiB. Joins across datasets are fine (up to 10 paths per `query`).
-- Reference datasets only by name. Paths and table functions
-  (`read_parquet`, `information_schema`, `duckdb_tables()`, settings,
-  `ATTACH`) are rejected as `not_allowed`.
+- Reference datasets only by name. Paths, table and series functions
+  (`read_parquet`, `range`, `generate_series`, `information_schema`,
+  `duckdb_tables()`, settings, `ATTACH`) are rejected as `not_allowed`.
+  Build a calendar from the data (`SELECT DISTINCT date_trunc('month', …)`).
 - Functions must be on the allowlist: common aggregates, window
   functions, math, string, regex, date/time, list/struct helpers,
   `coalesce`/`ifnull`/`nullif`/`if`. There are no JSON functions.
@@ -62,14 +61,13 @@ covers how the lake is shaped and how to approach it.
 
 ## Limits
 
-- Inline result: at most 100,000 rows or 8 MiB; the server caps with a
-  `LIMIT` and marks the result `truncated`. `query` returns `max_rows`
-  inline (default 100, max 1000) and stores the rest as a file artifact.
+- Inline result: at most 100,000 rows or 8 MiB, then cut and marked
+  `truncated`.
 - 25 s per query, then `504`: narrow the filter or aggregate more.
 - Fair use: 60 queries per minute and 2 concurrent per principal; 1200
   per minute and 40 concurrent per tenant. `429` carries `Retry-After`.
-- Large exports are not available today; split by a partition column
-  such as `owner_id` or a date range.
+- Past the inline ceiling, `export` with `sql` + `paths` writes the
+  whole result to a file (see `export`).
 
 ## Freshness and caching
 
@@ -82,11 +80,20 @@ covers how the lake is shaped and how to approach it.
 
 ## Access
 
-- Grants are per dataset and can narrow to partitions
-  (`gold/<id>/owner_id=<owner>/**`). Two users can get different rows
-  from the same SQL; never assume you see the whole dataset.
-- An ungranted dataset and a missing one are both `unknown_dataset`.
-  Do not probe names; check `ls /datasets`.
+- IAM filters per file; deny wins. Resource
+  `crn:aic::fetch::dataset:gold/<id>/owner_id=<owner>/<key>=<value>/…`
+  or `…:<bronze|silver>/<pipeline-id>/<job-id>`. Scope is empty.
+- Patterns after `dataset:`: `gold/<id>/owner_id=<o>/**` one owner,
+  `gold/<id>/*/department=finance/**` first partition key, any owner,
+  `*/<pipeline-id>/*` a pipeline's runs.
+- Same SQL, different rows per user; an owner you cannot see gives
+  0 rows, not an error. Never assume you see all of a dataset.
+- Only partition columns can be restricted; runs are all or nothing.
+- `fetch:listDataset`/`getDataset` describe, `fetch:query` reads,
+  `fetch:export` also needs `fetch:query`. Managed:
+  `FetchReadOnlyAccess`, `FetchGoldReader`, `FetchCatalogueOnly`.
+  Examples: `ds-fetch-access` (owner, deny), `-finance`, `-pipeline`.
+- Ungranted and missing are both `unknown_dataset`; use `ls /datasets`.
 
 ## Errors
 
@@ -94,7 +101,7 @@ covers how the lake is shaped and how to approach it.
 | --- | --- |
 | `syntax_error`, `unknown_column` | Fix the SQL against `preview` columns |
 | `unknown_dataset` | Wrong id, unquoted name, or no grant |
-| `not_allowed` | Remove the function, path or second statement |
+| `not_allowed` | Remove the function, path or second statement; for `range` or `generate_series`, derive the series from a dataset |
 | `invalid_query` | Type mismatch, often across files; cast or report |
 | `resource_limit` | Aggregate earlier, filter partitions |
 

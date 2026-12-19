@@ -1,0 +1,9 @@
+{
+  "name": "commons",
+  "version": "1.0.0",
+  "description": "AI Commons service and tool skills with authenticated Commons MCP access through the local AIC session.",
+  "author": { "name": "Grasp Labs" },
+  "repository": "https://github.com/grasp-labs/commons",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

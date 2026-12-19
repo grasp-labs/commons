@@ -13,6 +13,8 @@ ds-state holds two unrelated things under `/state`: key/value **records**
 (written by tools and clients) and **cb-jobs** (compute-block job rows,
 read-only). `/state/jobs` is reserved for jobs and is never a key prefix.
 
+`feat/agent` is unreleased; verify its OpenAPI before using features marked below.
+
 ## Records
 
 - Shape: `key` and `value` (both required strings), optional
@@ -36,6 +38,7 @@ read-only). `/state/jobs` is reserved for jobs and is never a key prefix.
   everyone. Only owners can update or delete.
 - `ttl_seconds` (0 = forever) counts from `modified_at`, so every update
   restarts it. Expired rows are hidden from list and read, then swept.
+- `feat/agent`: send row `revision` as `If-Match` on writes; stale is 412.
 - `ls` and `find` hide `status=deleted` records; `grep` does not.
 
 ## Listing and prefixes
@@ -44,10 +47,6 @@ read-only). `/state/jobs` is reserved for jobs and is never a key prefix.
   case-sensitive literal `key_prefix`.
 - `ls /state/<prefix>` sends the path after `/state/` as the prefix, so
   it can never match a key that starts with `/`.
-- Pitfall: the AI Commons chat client stores transcripts under
-  `/chat/<user>/...` (leading slash). `ls /state/chat/<user>/` misses
-  them; use `ls /state` with `filter=/chat/<user>/`. Chat recall is
-  covered by the `memory` playbook.
 - `find /state` adds `status`, `tag` (exact match, AND), `owner`, date
   ranges and `where` (`meta.<k>`, `key` substring).
 
@@ -76,7 +75,16 @@ read-only). `/state/jobs` is reserved for jobs and is never a key prefix.
   promoted later.
 - Only pipeline jobs have stages: `ls /state/jobs/<job-uuid>/stages`,
   `cat /state/jobs/<job-uuid>/stages/<stage-uuid>`.
-- `type` is `clone`, `pipeline` or `workflow`.
+- `type` is `clone`, `pipeline` or `workflow`; `feat/agent` adds `agent`.
+
+## Shared context (unreleased)
+
+- `/context/` is an ACL-protected append-only log with required sliding TTL
+  and one-way close; A2A `contextId` is its UUID.
+- List or append at `/context/<id>/entry/`. Send `last_seq` as `If-Match`;
+  stale is 412.
+- Appends emit `ds.consumption.state.context-entry.created.v1`; recover by
+  listing after the last sequence.
 
 ## Watching a run
 

@@ -42,7 +42,8 @@ Skip re-uploads when `content_sha256` already matches. Reserved prefixes: `playb
 `ls /files`, `find /files {tag: {kind: "report"}, mtime: "-7d"}`, `cat /files/<id>` (metadata),
 `cat /files/<id>/content` (paged by `offset`), `grep {path: "/files", query}`. Media:
 `extract` (PDF text), `inspect` (vision Q&A), `transcribe` (audio/video), `frames` (video stills).
-`plot`, `generate_image` and large `query` results land here as new files.
+`plot` visuals, `report` documents, `export` files (under `exports/`), `generate_image` and large `query` results land
+here as new files.
 
 Reading content puts it in the model's context: with sensitive documents, prefer `info` and targeted
 `grep` over full `cat` (`commons-safety`).

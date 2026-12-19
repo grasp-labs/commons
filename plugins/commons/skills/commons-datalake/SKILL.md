@@ -1,18 +1,23 @@
 ---
 name: commons-datalake
-description: Build a medallion datalake on Commons. Linked service, bronze dataset, aic-gold dataset, pipeline with silver SQL, runtime profiles, triggers, and querying gold. Use when ingesting a source (Tripletex, Xledger, Unimicro, HTTP, SQL, files) into queryable tables or changing a pipeline.
+description: Build a Commons medallion datalake (pipeline). Linked service, bronze dataset, aic-gold Facet, Prism/pipeline with silver SQL, runtime profiles, triggers, and querying gold. Use when ingesting a source into queryable tables, creating or changing a pipeline/Prism, or explaining bronze → silver → gold.
 ---
 
-# Build a Commons datalake
+# Build a Commons datalake (pipeline / Prism)
 
 Config `https://grasp-daas.com/api/config[-dev]/v3`. Lake: Parquet in `s3://ds-<tenant>-<env>/datalake/`
 (manifest + bloom index, not Delta/Iceberg). Pipelines are REST only (no tool path).
 
+**Naming:** API = `pipeline` + gold `dataset`. UI = **Prism** (pipeline) + **Facet**
+(gold / `aic-gold`). Same object; use API names in REST/tools.
+
 ```text
 linked_service ─► bronze dataset ─┐
-                                  ├─► pipeline (silver SQL) ─► trigger ─► bronze → silver → gold ─► ds-fetch
+                                  ├─► pipeline / Prism (silver SQL) ─► trigger ─► bronze → silver → gold / Facet ─► ds-fetch
 linked_service ─► gold dataset ───┘
 ```
+
+Plain dataset→dataset sync without medallion stages: `commons-clone`.
 
 ## Confirm with the user first
 
@@ -27,7 +32,7 @@ partition column (if any). **Primary key and `history_mode` cannot change once g
    provider settings (e.g. Tripletex `{"product_name": "employee"}`). Sources: `tripletex`, `xledger`,
    `unimicro`, `powerofficego`, `simployer`, `http`, `graphql`, `soap`, `sftp`, `postgresql`,
    `microsoft-sql`, `azure-blob`, `azure-table`, `aic-file`, `grasp-file`.
-3. **Gold dataset** `POST /dataset/`:
+3. **Gold / Facet** `POST /dataset/`:
 
    ```json
    {"name": "employee", "status": "active", "type": "ds.resource.dataset.aic-gold",
@@ -38,7 +43,7 @@ partition column (if any). **Primary key and `history_mode` cannot change once g
 
    `ordering_field`: highest wins, late arrivals dropped. `history_mode`: `scd2` (adds `_valid_from`,
    `_valid_to`) or `none`. Optional `delete_field` for soft deletes.
-4. **Pipeline** `POST /pipeline/`:
+4. **Pipeline / Prism** `POST /pipeline/`:
 
    ```json
    {"name": "tripletex-employee", "status": "active", "bronze_id": "<bronze>", "gold_id": "<gold>",
@@ -49,7 +54,8 @@ partition column (if any). **Primary key and `history_mode` cannot change once g
                  "artifact_policy": {"bronze_retention_days": "14d", "silver_retention_days": "90d"}}}
    ```
 
-5. **Run** once: `commons-message` (pipeline topic, `{"id": "<pipeline>"}`).
+5. **Run** once: `commons-message` (pipeline topic, `{"id": "<pipeline>"}`). MCP `run` does **not**
+   start pipelines — REST only.
 6. **Watch**: `status /state/jobs/<job_id>`, stages in ds-state `/cb-stage/`.
 7. **Verify**: `preview {path: "/datasets/gold/<gold id>", rows: 0}` → row count plausible →
    `query` an aggregate (`commons-fetch`).
@@ -69,5 +75,6 @@ subqueries, aggregates, `ORDER BY` or `LIMIT`; aliases need `AS`; outputs may no
 - [ ] `history_mode` chosen deliberately; partitions only on low-cardinality query columns.
 - [ ] No literal credentials anywhere.
 - [ ] Dev run completed and gold counts match the source before prod.
+- [ ] IAM grants ds-fetch only to the intended Facet / gold dataset.
 
-Webhook-triggered pipelines skip bronze.
+Webhook-triggered pipelines skip bronze. New source backend plugin: `commons-provider`.

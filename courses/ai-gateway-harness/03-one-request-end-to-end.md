@@ -16,7 +16,9 @@ flowchart TD
     D --> E{Run the harness?}
     E -- no --> F[One direct model call]
     E -- yes --> G[Harness loop]
-    G --> H[Response guardrails]
+    G --> V[Verify: code checks, then the judge]
+    V -- fails once --> G
+    V --> H[Response guardrails]
     F --> H
     H --> I[Render JSON or SSE stream]
 ```
@@ -57,7 +59,7 @@ Before any model is called:
    the identity server per request.
 2. **Policy.** The tenant's LLM profile is resolved from ds-config (cached):
    which models, which tools (the *allowlist*), mode, turn limit, rate limits,
-   guardrails, governance tiers, and Acme's MCP servers.
+   guardrails, and Acme's MCP servers.
 3. **Rate limit.** One request is charged against Acme's requests-per-minute
    bucket in Valkey. Over the limit: `429` with `Retry-After`, and no model token
    is spent.
@@ -117,10 +119,28 @@ turn 2  model -> expand_tool(tk_...)            loads search_invoices
 turn 3  model -> mcp_tripletex__search_invoices({customer:"Globex", from:"2026-09-01", to:"2026-09-30"})
         gateway -> IAM check, rate limit, call Tripletex -> 14 invoices
 turn 4  model -> write({path:"/reports/globex-2026-09.md", content:"..."})
-        gateway -> write is P2 for Acme: ask Kari to confirm   (lesson 7)
+        gateway -> Acme's rules ask about this write: ask Kari   (lesson 7)
 ```
 
-## Step 6 — When the loop ends
+## Step 6 — Verify the answer
+
+When the model stops, the harness checks the reply against what actually
+happened. Code checks first: did a needed tool fail or never run, was the reply
+cut off, and does every invoice number or amount in it appear in a tool result?
+If those pass, one more model, the **judge**, reads the run and says whether the
+reply is true to it. Acme picks the judge on its LLM profile in ds-config
+(`judge_model_id`); without one, the run's own model judges.
+
+A failing reply is sent back to the model once, with the reason, and the loop
+continues. The verdict rides on the response as `x_ds_verification`:
+
+```json
+{"verdict": "pass", "retried": false, "findings": []}
+```
+
+The judge costs Kari one short model call, at the end of the stream.
+
+## Step 7 — When the loop ends
 
 Several things happen on the way out, none of which delay Kari:
 
@@ -131,8 +151,8 @@ Several things happen on the way out, none of which delay Kari:
 - **Feedback reference.** When a person is chatting, the response carries
   `x_ds_feedback` so ds-client can show thumbs up/down, listing any skill runs
   the rating applies to (lesson 6).
-- **Conversation record.** The new messages are published to Kafka for
-  ds-skill-sink (lesson 6).
+- **Conversation record.** The new messages, the verdict and any failed calls
+  are published to Kafka for ds-skill-sink (lesson 6).
 
 Response guardrails mask the answer the same way the request was masked, and the
 edge renders it back in the format it came in, streamed as SSE.
@@ -140,9 +160,10 @@ edge renders it back in the format it came in, streamed as SSE.
 ## What Kari never sees
 
 The meta-tool calls, the ds-tools calls and the skill steps are *server-side*:
-they never appear as `tool_calls` in her response. She sees text, and possibly a
-confirmation question. Only tools the client itself supplied are surfaced as
-`tool_calls`, because only then is the client meant to run them.
+they never appear as `tool_calls` in her response. She sees text, and possibly an
+approval question with the call that waits. Otherwise only tools the client
+itself supplied are surfaced as `tool_calls`, because only then is the client
+meant to run them.
 
 ## Check yourself
 

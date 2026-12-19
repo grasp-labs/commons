@@ -1,0 +1,24 @@
+{
+  "note": "Standard Webhooks event. write /vault first. Put the returned key in keys[0].vault_ref. The id returned by write /config/events is <event_id> in the URL. Map a block before the sender calls. Ids other than the vault key are placeholders.",
+  "vault": {
+    "name": "Webshop signing secret",
+    "status": "active",
+    "store": "ds_vault",
+    "value": "<base64 of the signing secret>"
+  },
+  "event": {
+    "name": "Webshop orders",
+    "type": "webhook",
+    "status": "active",
+    "settings": {
+      "format": "json",
+      "scheme": "standard_webhooks",
+      "validate_payload": false,
+      "keys": [
+        {"vault_ref": "/ds/vault/ds_vault/<tenant_id>/<secret_id>/prod"}
+      ]
+    }
+  },
+  "workflow_event": {"event_id": "<event_id>", "workflow_id": "<workflow_id>"},
+  "url": "POST https://grasp-daas.com/api/ingress/v1/standard-webhooks/<event_id>/"
+}

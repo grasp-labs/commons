@@ -1,0 +1,359 @@
+{
+  "note": "Monthly report: last month's web and store sales are combined, totalled per region, stored and mailed as an HTML table. Write order: datasets, workflow, tasks under /config/workflows/<workflow-uuid>/tasks, one dependency row per edge, then the schedule and its map. Cron is matched in UTC; the period variables use Europe/Oslo, and 06:00 UTC on the 1st is the same date there. A rerun upserts the same period rows. Ids are placeholders for values returned by earlier writes.",
+  "datasets": {
+    "<web-sales-dataset-uuid>": {
+      "name": "web sales",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<shop-linked-service-uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://shop.example.com/api/sales",
+        "params": {"from": "<set via task overrides>", "to": "<set via task overrides>"},
+        "read": {
+          "pagination": {
+            "strategy": "offset",
+            "items_path": "data",
+            "max_pages": 200,
+            "offset": {"offset_param": "offset", "limit_param": "limit", "page_size": 500, "total_path": "meta.total"}
+          }
+        }
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": "data"}}
+    },
+    "<store-sales-dataset-uuid>": {
+      "name": "store sales last month",
+      "type": "ds.resource.dataset.postgresql",
+      "status": "active",
+      "linked_service_id": "<warehouse-linked-service-uuid>",
+      "settings": {
+        "schema": "reporting",
+        "table": "store_sales_last_month_v",
+        "read": {"columns": ["order_no", "region", "amount", "sold_at"]}
+      }
+    },
+    "<region-totals-dataset-uuid>": {
+      "name": "monthly region totals",
+      "type": "ds.resource.dataset.postgresql",
+      "status": "active",
+      "linked_service_id": "<warehouse-linked-service-uuid>",
+      "settings": {
+        "schema": "reporting",
+        "table": "monthly_region_totals",
+        "upsert": {"identity_columns": ["period", "region"]}
+      }
+    }
+  },
+  "workflow": {
+    "name": "Monthly sales report",
+    "description": "Totals last month's sales per region, stores them and mails the report",
+    "status": "active",
+    "metadata": {},
+    "tags": {},
+    "settings": {
+      "timeout": 900,
+      "notify": {"on_success": false, "on_failure": false, "email": []},
+      "compute_engine": "pandas",
+      "executor": "lambda",
+      "network": {"mode": "public"},
+      "variables": {
+        "period_start": "@{get_start_date_last_month, Europe/Oslo}",
+        "period_end": "@{get_end_date_last_month, Europe/Oslo}",
+        "period_label": "@{get_last_month_period, EN, Europe/Oslo}"
+      },
+      "retry": {"max_attempts": 1, "backoff_seconds": 0},
+      "max_concurrent_jobs": 1
+    }
+  },
+  "tasks": [
+    {
+      "name": "Read web sales",
+      "version": "1.0.0",
+      "description": "The window comes from workflow variables. overrides.params replaces only params; the dataset's read.pagination stays",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<web-sales-dataset-uuid>",
+      "settings": {
+        "overrides": {
+          "params": {"from": "#/variables/period_start", "to": "#/variables/period_end"}
+        },
+        "timeout": 600,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Read store sales",
+      "version": "1.0.0",
+      "description": "PostgreSQL filters are equality only, so the date range lives in a view",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<store-sales-dataset-uuid>",
+      "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Combine sales",
+      "version": "1.0.0",
+      "description": "Both reads go into the list port inputs, without entry. Columns are matched by name. drop_duplicates is on by default and would remove two identical sales lines",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.concat",
+      "settings": {"ignore_index": true, "drop_duplicates": false, "reset_index": true, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-web-sales-task-uuid>", "name": "Read web sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs"}
+        },
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-store-sales-task-uuid>", "name": "Read store sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if sales",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<combine-sales-task-uuid>", "name": "Combine sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Clean sales",
+      "version": "1.0.0",
+      "description": "Series operations run in order on one column each. to_date parses mixed date text and writes it back as text in the given format",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.series",
+      "settings": {
+        "operations": [
+          {"column": "amount", "operation": "fillna", "arguments": {"value": 0}},
+          {"column": "amount", "operation": "astype", "arguments": {"dtype": "float64"}},
+          {"column": "amount", "operation": "round", "arguments": {"decimals": 2}},
+          {"column": "sold_at", "operation": "to_date", "arguments": {"format": "%Y-%m-%d"}}
+        ],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-sales-task-uuid>", "name": "Only if sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Totals per region",
+      "version": "1.0.0",
+      "description": "The result keeps the source column names: amount is the sum and order_no the count",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.aggregate",
+      "settings": {
+        "by": ["region"],
+        "func": {"amount": "sum", "order_no": "count"},
+        "round": 2,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<clean-sales-task-uuid>", "name": "Clean sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Name totals",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.rename",
+      "settings": {
+        "columns": {"amount": "total_amount", "order_no": "order_count"},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<totals-task-uuid>", "name": "Totals per region"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Stamp period",
+      "version": "1.0.0",
+      "description": "SQL and script text cannot take a variable, so the period is added as a column with a function operation",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.derived-columns",
+      "settings": {
+        "operations": [
+          {"type": "function", "column": "period", "func": "#/variables/period_start"}
+        ],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<name-totals-task-uuid>", "name": "Name totals"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Store totals",
+      "version": "1.0.0",
+      "description": "batch_size 0 sends all rows in one call. Upsert on period and region, so a rerun of the same month updates instead of duplicating",
+      "status": "active",
+      "type": "ds.workflow.task.io.upsert.dataset",
+      "dataset_id": "<region-totals-dataset-uuid>",
+      "settings": {
+        "batch_size": 0,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": false,
+        "overrides": {},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<stamp-period-task-uuid>", "name": "Stamp period"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Build report body",
+      "version": "1.0.0",
+      "description": "Returns one row; its body column becomes the mail text. The script starts with import: a settings string that starts with # or @ is read as a reference or builtin call",
+      "status": "active",
+      "type": "ds.workflow.task.operational.execution.python",
+      "settings": {
+        "source": {
+          "kind": "inline",
+          "content": "import pandas as pd\n\n\ndef main(**kwargs) -> pd.DataFrame:\n    totals = kwargs[\"totals\"].sort_values(\"total_amount\", ascending=False)\n    period = str(totals[\"period\"].iloc[0])\n    grand_total = float(totals[\"total_amount\"].sum())\n    lines = [\n        f\"<tr><td>{row.region}</td><td>{int(row.order_count)}</td><td>{row.total_amount:,.2f}</td></tr>\"\n        for row in totals.itertuples()\n    ]\n    body = (\n        f\"<p>Sales per region from {period}.</p>\"\n        + \"<table><tr><th>Region</th><th>Orders</th><th>Amount</th></tr>\"\n        + \"\".join(lines)\n        + f\"</table><p>Total: {grand_total:,.2f}</p>\"\n    )\n    return pd.DataFrame([{\"body\": body, \"grand_total\": grand_total}])\n"
+        },
+        "timeout": 60,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<stamp-period-task-uuid>", "name": "Stamp period"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "totals"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail report",
+      "version": "1.0.0",
+      "description": "content is the body cell of the first row of Build report body. Attaches totals.csv and sales.csv. Also waits for Store totals, so a retried job cannot mail the report twice",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "@{str_join, 'Sales report ', #/variables/period_label}",
+        "content": "#/tasks/<build-body-task-uuid>/success/$.rows.0.body",
+        "content_type": "html",
+        "to_recipients": ["sales@example.com"],
+        "cc_recipients": ["finance@example.com"],
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<stamp-period-task-uuid>", "name": "Stamp period"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "totals"}
+        },
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<clean-sales-task-uuid>", "name": "Clean sales"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "sales"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail report failure",
+      "version": "1.0.0",
+      "description": "Runs when a read, the store or the script failed",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "@{str_join, 'Sales report ', #/variables/period_label, ' failed'}",
+        "content": "@{str_join, 'The monthly sales report did not complete. Run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": false,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<combine-sales-task-uuid>", "dependency_id": "<read-web-sales-task-uuid>"},
+    {"workflow_task_id": "<combine-sales-task-uuid>", "dependency_id": "<read-store-sales-task-uuid>"},
+    {"workflow_task_id": "<guard-sales-task-uuid>", "dependency_id": "<combine-sales-task-uuid>"},
+    {"workflow_task_id": "<clean-sales-task-uuid>", "dependency_id": "<guard-sales-task-uuid>"},
+    {"workflow_task_id": "<totals-task-uuid>", "dependency_id": "<clean-sales-task-uuid>"},
+    {"workflow_task_id": "<name-totals-task-uuid>", "dependency_id": "<totals-task-uuid>"},
+    {"workflow_task_id": "<stamp-period-task-uuid>", "dependency_id": "<name-totals-task-uuid>"},
+    {"workflow_task_id": "<store-totals-task-uuid>", "dependency_id": "<stamp-period-task-uuid>"},
+    {"workflow_task_id": "<build-body-task-uuid>", "dependency_id": "<stamp-period-task-uuid>"},
+    {"workflow_task_id": "<mail-report-task-uuid>", "dependency_id": "<build-body-task-uuid>"},
+    {"workflow_task_id": "<mail-report-task-uuid>", "dependency_id": "<store-totals-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<read-web-sales-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<read-store-sales-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<store-totals-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<build-body-task-uuid>"}
+  ],
+  "schedule": {
+    "name": "First of month 06:00 UTC",
+    "status": "active",
+    "type": "cron",
+    "cron": "0 6 1 * *",
+    "settings": {}
+  },
+  "workflow_schedule": {"workflow_id": "<workflow-uuid>", "schedule_id": "<schedule-uuid>"}
+}

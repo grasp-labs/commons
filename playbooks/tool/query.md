@@ -5,7 +5,7 @@ domain: tool
 description: "Playbook for the query tool: running read-only DuckDB SQL over lakehouse datasets, sql_ref quoting, capped vs truncated results, row-history predicates, float columns, and the engine's limits."
 when_to_use: "Any number, total, count, average or ranking drawn from lakehouse data. Call preview first for each dataset; never compute figures yourself from rows."
 prefer_skills: []
-related_tools: [query, preview, ls, plot, cat, text_to_sql]
+related_tools: [query, preview, ls, plot, export, cat, text_to_sql]
 examples: []
 ---
 
@@ -20,7 +20,12 @@ SQL, never in your head.
 2. `preview` each dataset: columns, partition columns, `sql_ref`,
    `history_mode`.
 3. `query` with `paths` and `sql`. To chart the same statement, pass it to
-   `plot`; do not carry rows from `query` to `plot`.
+   `plot`; do not carry rows from `query` to `plot`. For a file, pass it
+   to `export`.
+
+**Drill-down.** `paths: ["/files/<visual>/tables/<t>/rows/<r>"]` with no
+`sql` returns the records behind one row of a `plot` visual that has a
+`drill` statement.
 
 ## Input
 
@@ -45,6 +50,12 @@ SQL, never in your head.
   checks whether your SQL already applies the predicate.
 - **System columns** (`_uid`, `_tenant_id`, `_system_time`, `_valid_from`,
   `_valid_to`) are queryable but not business data; do not group by them.
+- **Functions.** Only ds-fetch's allowlist runs. Table, series, file and
+  system functions are `not_allowed`: `range`, `generate_series`,
+  `read_*`, `glob`, `duckdb_*`, `information_schema`. For a calendar or a
+  full list of keys, take the values from a dataset
+  (`SELECT DISTINCT date_trunc('month', posting_date) …`) and `LEFT JOIN`
+  the figures to it. The same rules hold for `plot` and `export`.
 - **Filter on partition columns** where possible; it eliminates files.
 - **Money.** `_meta.float_columns` names DOUBLE/FLOAT/REAL result columns.
   DuckDB returns DOUBLE for decimal division and `AVG()` over decimals, so
@@ -76,7 +87,7 @@ SQL, never in your head.
 | --- | --- |
 | `validation` naming `paths` | Wrong path form, mixed roots, more than 10, or not a UUID |
 | `validation` with ds-fetch code `syntax_error` / `invalid_query` | Check `sql_ref` quoting and DuckDB syntax |
-| `not_allowed` | Not a single SELECT, or a function outside ds-fetch's allowlist |
+| `not_allowed` | Not a single SELECT, or a function outside ds-fetch's allowlist (`range`, `generate_series`): derive the series from a dataset |
 | `unknown_column` / `unknown_dataset` | Re-`preview`; the id or column is wrong or not granted |
 | `resource_limit` | Memory/spill exceeded; aggregate or filter earlier |
 | `timeout` "exceeded the engine's execution limit" | 25 s engine ceiling. Add a filter, aggregate, or read fewer partitions. A longer `timeout_ms` cannot help |

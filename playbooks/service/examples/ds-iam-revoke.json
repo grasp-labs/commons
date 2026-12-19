@@ -1,0 +1,13 @@
+[
+  {
+    "find": "/iam/members",
+    "where": {"principal_id": "kari.nordmann@example.no"}
+  },
+  {
+    "write": "/iam/members/<each member uuid>",
+    "body": {"status": "suspended"}
+  },
+  {
+    "cat": "/iam/principals/kari.nordmann@example.no/policies"
+  }
+]

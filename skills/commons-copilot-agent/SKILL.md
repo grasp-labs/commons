@@ -1,6 +1,6 @@
 ---
 name: commons-copilot-agent
-description: Build a Microsoft Copilot Studio agent that uses the governed AI Commons MCP server to query DS-Fetch data, upload and inspect images, or extract exact text from PDFs. Use when designing, connecting, granting or testing a Copilot agent against Commons.
+description: Build a Microsoft Copilot Studio agent that uses the governed AI Commons MCP server to query DS-Fetch data, inspect images in DS File, or extract exact text from PDFs. Use when designing, connecting, granting or testing a Copilot agent against Commons.
 ---
 
 # Build a Copilot Studio agent for Commons
@@ -41,23 +41,21 @@ Put this sequence in the agent instructions:
    with the dataset path and `max_rows: 100`.
 5. Explain the result and name the dataset. Never invent missing rows.
 
-## Recipe: upload and inspect an image
+## Recipe: inspect an image
 
-Grant `schema`, `write` and `inspect` on a narrow file prefix.
+ds-tools does not upload bytes. The image must already be in DS File.
 
-1. Call `schema` for `/files`.
-2. Call `write` on `/files` with a relative `file_path`, `status: active`,
-   `content_base64` containing the raw image bytes, and its content type.
-3. Take the returned UUID and call `inspect` on `/files/<uuid>` with a precise
-   question.
+1. Upload through the Commons app or the File API (`commons-file`): `POST /file/`
+   then `PUT /file/<uuid>/content/`.
+2. Grant `ls` and `inspect` on a narrow file prefix.
+3. Find the file with `ls /files/<prefix>` or take its UUID, then call `inspect`
+   on `/files/<uuid>` with a precise question.
 
-Copilot attachments are not automatically Commons files. If their bytes are
-not available to the connector, upload through the Commons app or File API
-first and pass the resulting file UUID.
+Copilot attachments are not Commons files; upload them first.
 
 ## Recipe: get PDF text
 
-Upload the PDF as above, then call `extract /files/<uuid>`. `extract` returns
+Upload the PDF to DS File as above, then call `extract /files/<uuid>`. `extract` returns
 the exact text layer without model interpretation. If the PDF is scanned and
 has no text layer, call `inspect` instead. Long output is stored as a text file;
 use the returned reference rather than repeating extraction.

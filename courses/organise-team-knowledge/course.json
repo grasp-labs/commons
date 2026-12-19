@@ -1,0 +1,14 @@
+{
+  "name": "Organise team knowledge",
+  "slug": "organise-team-knowledge",
+  "description": "Organise what your team knows in the graph and files, write playbooks for how you work, and let the AI remember facts about each person.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-the-graph.md",
+    "03-files.md",
+    "04-team-playbooks.md",
+    "05-facts-and-memory.md"
+  ],
+  "cover": "assets/cover.png"
+}

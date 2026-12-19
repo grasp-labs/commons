@@ -1,0 +1,120 @@
+{
+  "note": "Replaces a join, rename, dtypes and filter-values chain behind two existing read tasks. Write order: the three SQL tasks, the guard and the mail under /config/workflows/<workflow-uuid>/tasks (workflow_id comes from the path), then one row per edge to /config/maps/workflow-task-dependencies, then rm the replaced tasks. Ids are placeholders for values returned by earlier writes.",
+  "tasks": [
+    {
+      "name": "Prepare orders",
+      "version": "1.0.0",
+      "description": "Join, rename, cast and classify in one query; table names are the binding entries",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.sql-query",
+      "settings": {
+        "query": "SELECT o.order_no AS order_number, regexp_replace(CAST(o.customer_id AS VARCHAR), '\\.0$', '') AS customer_id, c.name AS customer_name, CAST(o.amount AS DOUBLE) AS amount, CASE WHEN c.id IS NULL THEN 'unknown_customer' WHEN o.amount <= 0 THEN 'bad_amount' ELSE 'valid' END AS status FROM orders o LEFT JOIN customers c ON regexp_replace(CAST(c.id AS VARCHAR), '\\.0$', '') = regexp_replace(CAST(o.customer_id AS VARCHAR), '\\.0$', '')",
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-orders-task-uuid>", "name": "Read orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "orders"}
+        },
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-customers-task-uuid>", "name": "Read customers"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "customers"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Valid orders",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.sql-query",
+      "settings": {
+        "query": "SELECT order_number, customer_id, customer_name, amount FROM prepared WHERE status = 'valid'",
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<prepare-task-uuid>", "name": "Prepare orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "prepared"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Invalid orders",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.sql-query",
+      "settings": {
+        "query": "SELECT order_number, customer_id, amount, status FROM prepared WHERE status <> 'valid'",
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<prepare-task-uuid>", "name": "Prepare orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "prepared"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if invalid",
+      "version": "1.0.0",
+      "description": "Skips the mail when no order is invalid",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<invalid-task-uuid>", "name": "Invalid orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail invalid orders",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Orders held back",
+        "content": "The attached orders were not exported. See the status column.",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-task-uuid>", "name": "Only if invalid"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "invalid_orders"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<prepare-task-uuid>", "dependency_id": "<read-orders-task-uuid>"},
+    {"workflow_task_id": "<prepare-task-uuid>", "dependency_id": "<read-customers-task-uuid>"},
+    {"workflow_task_id": "<valid-task-uuid>", "dependency_id": "<prepare-task-uuid>"},
+    {"workflow_task_id": "<invalid-task-uuid>", "dependency_id": "<prepare-task-uuid>"},
+    {"workflow_task_id": "<guard-task-uuid>", "dependency_id": "<invalid-task-uuid>"},
+    {"workflow_task_id": "<mail-task-uuid>", "dependency_id": "<guard-task-uuid>"}
+  ]
+}

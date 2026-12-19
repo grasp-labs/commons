@@ -32,8 +32,10 @@ Detach a member: `PATCH /member/{id}/` `{"group_id": null}`.
  "conditions": {"StringEquals": {"resource.path[0]": ["reports"]}}}
 ```
 
-- **Action** = `{service}:{operationId}` verbatim from the OpenAPI spec (`file:getFileContent`,
-  `config:createWorkflow`, `message:createMessage`, `fetch:query`). Wildcards: `file:*`, `*`.
+- **Action** = `{service}:{operationId}` from the OpenAPI spec (`file:getFileContent`,
+  `config:createWorkflow`, `message:createMessage`), unless the operation declares
+  `x-iam-action` (ds-fetch: `createExport`, `listExport`, `getExport` are all `fetch:export`).
+  `GET /action/` is the catalogue. Wildcards: `file:*`, `*`.
 - **Services**: `vault`, `file`, `state`, `message`, `ingress`, `inbound`, `config`, `fetch`,
   `knowledge-graph`, `iam`, `ai-gateway`, `tools`, `idp`.
 
@@ -57,6 +59,10 @@ Detach a member: `PATCH /member/{id}/` `{"group_id": null}`.
 | `crn:aic:*:config:*:*:**` | all of config |
 | `crn:aic:*:file::file:reports/**` | files under `reports/` |
 | `crn:aic:*:ai-gateway::mcp-tool:tripletex/get_invoice` | one external MCP tool |
+| `crn:aic::fetch::dataset:gold/<id>/owner_id=<owner>/**` | one owner's rows of a gold dataset |
+
+ds-fetch puts the owner in the resource path and leaves scope empty, so
+`crn:aic:<owner>:fetch::dataset:**` matches nothing. Fetch patterns: `commons-fetch`.
 
 ## Grant access (least privilege)
 

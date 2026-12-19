@@ -2,122 +2,114 @@
 name: "ds-iam: access management"
 slug: ds-iam
 domain: service
-description: Author IAM policies, grant access, and enforce it in services with Decide and Constrain on AI Commons.
-when_to_use: Writing or reviewing a policy document or CRN pattern; granting or revoking access through the IAM API; wiring ds-go-iam-middleware into a service; debugging an unexpected 401, 403, 404, 409, 422, or 503.
+description: Grant, review and debug access on AI Commons with ds-iam policies, groups, members and bindings; author CRN patterns and conditions; enforce in services with Decide and Constrain.
+when_to_use: Granting or revoking access; writing or reviewing a policy or CRN pattern; checking who holds a policy or what a principal may do; debugging an unexpected 401, 403, 404, 409, 422 or 503; wiring ds-go-iam-middleware into a service.
 prefer_skills: []
-related_tools: []
-examples: []
+related_tools: [ls, cat, find, schema, write]
+examples: [playbook/service/examples/ds-iam-grant.json, playbook/service/examples/ds-iam-managed-binding.json, playbook/service/examples/ds-iam-revoke.json, playbook/service/examples/ds-iam-file-folder.json, playbook/service/examples/ds-iam-agent-readonly.json]
 ---
 
 # IAM authorization
 
-## Who owns what
+The token says who; IAM says what. Default deny, deny beats ask beats
+allow, order is irrelevant. Files, secrets and state records also
+check their ACL: a policy grants capability, never membership, so even
+`*` does not reach a record whose ACL omits you.
 
-The service builds the CRN and request context. ds-iam owns the records.
-`ds-go-iam-middleware` fetches, caches, and compiles the policy set;
-`ds-go-policy` matches locally, in memory.
+## Sequence
 
-## Actions
+1. Action: `find /iam/actions where={"service_name": "<service>"}`.
+   Usually `{service}:{operationId}` (`file:getFile`); some operations
+   share one action (`fetch:export`). Never invent one.
+2. Reuse a managed policy: `find /iam/policies where={"issuer": "public"}`.
+   Bindable, not editable.
+3. Otherwise `schema /iam/policies`, then `write /iam/policies` with only
+   the needed actions, the narrowest resources, and denies for what must
+   never happen.
+4. `write /iam/groups`, `write /iam/members`, `write
+   /iam/maps/group-policies`. `principal_id` is the token `sub` verbatim:
+   the user's email, or an app's `client_id`. One person's exception is a
+   group of one.
+5. Verify: `cat /iam/principals/<sub>/policies`, then the real call.
 
-`{service}:{operationId}`, the OpenAPI operation id verbatim (`file:getFile`,
-`iam:createPolicy`). Wildcards only as `{service}:*` or `*`. List the catalog
-with `GET /action/`; catalog mutations require the platform tenant. Scope the
-resource to narrow access; never invent actions.
+Every IAM write changes privileges: state what it grants, to whom, before
+asking for approval. Blast radius: policy rows carry `holder_count`;
+`ls /iam/policies/<uuid>/principals` lists holders.
+
+Examples: `-grant` (new policy, user), `-managed-binding` (public
+policy, app client), `-revoke` (offboard), `-file-folder` (deny inside
+an allow; ACLs still apply), `-agent-readonly`; all `ds-iam-*`.
 
 ## CRN
 
 `crn:{tenant}:{scope}:{service}:{region}:{type}:{resource}`, always seven
-fields, patterns included: `crn:<t>:*:*:*:*:**` is the whole tenant, while
-`crn:<t>:*` does not parse and is a 422 on write.
+fields: `crn:aic:*:*:*:*:**` is the whole tenant; `crn:aic:*` is a 422.
 
-- Tenant is a UUID or `aic`, never `*`. `aic` (patterns only) means the
-  requesting tenant, which is how one public policy serves every tenant that
-  binds it. A concrete UUID of another tenant matches nothing for this caller.
-- `*` matches one field or path segment, including empty. `**` matches zero
-  or more path segments and is valid only in the resource.
-- Only the resource may contain `:`; no leading or trailing `/`. Build
-  concrete CRNs with `crn.Build`, never string concatenation.
+- Tenant is `aic` (the requesting tenant, patterns only) or a UUID, never
+  `*`. Another tenant's UUID matches nothing.
+- Scope is the owner where the service sets one; `*` is any owner,
+  empty is unowned. Region is empty.
+- `*` is one field or segment; `**` zero or more segments, resource only.
+  No leading or trailing `/`.
+
+| Pattern | Grants |
+| --- | --- |
+| `crn:aic:*:file::file:reports/**` | Files under `reports/` |
+| `crn:aic:*:vault::secret:*` | Every secret |
+| `crn:aic:*:config::workflow:*` | Every workflow |
+| `crn:aic:*:ai-gateway::mcp-tool:<slug>/<tool>` | One MCP tool |
+| `crn:aic::fetch::dataset:gold/<id>/owner_id=<o>/**` | One owner's lake rows (`ds-fetch`) |
 
 ## Policy document
 
-```json
-{
-  "name": "FileReadOnly",
-  "status": "active",
-  "statements": [
-    {"sid": "read", "effect": "allow",
-     "actions": ["file:getFile", "file:listFiles"],
-     "resources": ["crn:aic:*:file:*:file:**"]},
-    {"sid": "protect-secrets", "effect": "deny", "actions": ["*"],
-     "resources": ["crn:aic:*:file:*:file:projectx/secrets/**"]}
-  ]
-}
-```
+`name` (unique per tenant), `status`, and statements with `effect`,
+`actions`, `resources`, optional `sid` and `conditions`. Statements max
+6144 characters serialized. IAM compiles on write: anything the engine
+rejects is a 422.
 
-`name` (unique per tenant), a valid `status`, and at least one statement are
-required; each statement needs `effect` `allow|deny`, actions, and resources.
-Serialized statements max 6144 characters. IAM compiles the document on write,
-so anything the engine would reject is a 422. Deny wins, default deny,
-statement order is irrelevant.
+Conditions: `{operator: {key: [values]}}`. Operators AND, keys AND, a
+key's values OR. `String[Not]Equals[IgnoreCase]`, `String[Not]Like`,
+`Bool`, `Numeric*`, `Date*`, `[Not]IpAddress`, `Null`, each with optional
+`IfExists`. An absent key fails positive operators and passes `Not*`.
+`resource.path[N]` reads the Nth resource segment from the resource, so
+it cannot be spoofed. Keys are what the service supplies; an unsupported
+key fails closed there.
 
-### Conditions
+## Records
 
-`{operator: {key: [values]}}`. Operators AND, keys AND, a key's values OR.
-Operators: `String[Not]Equals[IgnoreCase]`, `String[Not]Like`, `Bool`,
-`Numeric*`, `Date*` (RFC 3339), `[Not]IpAddress`, `Null`, each with an
-optional `IfExists` suffix. Unknown operator is a 422.
+- Only `active` members, groups and policies count; bindings have none.
+  `status: "suspended"` revokes reversibly. Deleting a group cascades its
+  members and bindings, deleting a policy its bindings.
+- Detach a member: `write /iam/members/<uuid> body={"group_id": null}`.
+  A binding cannot be edited: `rm` it and bind the pair you want.
+- Tenant comes from the token. Another tenant's row is 404, not 403.
+- 409: 5000 groups per tenant, 10 groups per principal, 20 policies per
+  group, or a duplicate name, member or binding.
+- `issuer: "public"` is platform tenant only; `held_by_everyone` binds all.
 
-Keys come from the context the service passes. An absent key fails positive
-operators, passes `Not*` operators, and is skipped with `IfExists`.
-`resource.path[N]` is the Nth (0-based) resource path segment, read from the
-resource itself so it cannot be spoofed; use it to pin a partition.
+## Debug a 403
 
-## Granting access
-
-```text
-POST /group/             {name, status: "active"}
-POST /member/            {principal_id: <token sub>, group_id, status: "active"}
-POST /policy/            {name, status: "active", statements: [...]}
-POST /map/group-policy/  {group_id, policy_id}
-```
-
-Only active members, groups, and policies contribute; bindings have no status.
-Set `status: "suspended"` to revoke reversibly. Deleting a group cascades its
-members and bindings; deleting a policy cascades its bindings.
-
-- Tenant comes from the token, never the payload. Rows of another tenant
-  answer 404, not 403.
-- ds-iam enforces its own `iam:{operationId}` actions, so a missing grant is 403.
-- `issuer: "public"` is allowed only for the platform tenant.
-- 409: quotas (5000 groups per tenant, 10 groups per principal, 20 policies
-  per group) and duplicates (group or policy name per tenant, member
-  `(principal_id, group_id)`, binding `(group_id, policy_id)`).
+1. Note the service and operationId of the failing call.
+2. `cat /iam/principals/<sub>/policies`: an allow with that action and a
+   matching resource? A matching deny? Tenant `aic` or your UUID?
+3. Member, group and policy `active`, binding present?
+4. Allowed by policy but denied on a file, secret or state record: its
+   ACL lists neither you nor `"*"`.
+5. Changes apply within the policy cache (60 s default). 503 is "could
+   not tell" (IAM down, or a policy that fails to compile).
 
 ## Enforcing in a service
 
-`e.Use(authz.Handler())` after auth middleware; policies load on the first
-check.
+`e.Use(authz.Handler())` after auth middleware.
 
-- Point check: `iam.Decide(ctx, iam.Request{Action, Resource, Context})`.
-  It never returns an error value; check `d.Err` before `d.Allowed`. Set
+- Point: `iam.Decide(ctx, iam.Request{Action, Resource, Context})`. Check
+  `d.Err` before `d.Allowed`. Build CRNs with `crn.Build`; set
   `ResourcePublished` from the stored row only.
-- List check: `iam.Constrain(ctx, action, attrs)` then `sqlfilter.Where` or
-  `pathfilter.Prefixes`. On error, do not run the query. `Prefixes` returns
-  allow and deny globs; subtract the deny side yourself. Never loop `Decide`
-  over rows.
-- `iam.Guard.Require` returns `ErrAccessDenied` for a denial.
-
-Map errors: `ErrNoPrincipal`, `ErrTokenRejected` 401; `ErrNoMiddleware`,
-`ErrPrincipalRejected` 500; any other error 503; denied 403. 403 means "you
-may not", 503 "we could not tell"; never collapse them. `d.Reason` is the
-matched sid, `explicit deny`, or `implicit deny`.
-
-## Operational facts
-
-- Data plane: `GET /principal/{principal_id}/policies/`; no grants is a 200
-  with `policies: []`.
-- Cache `TTL` 60s; on outage a cached set is served up to `MaxStale` 30m.
-  Fetch timeout 3s. `iam.New` fails unless `CacheLifeWindow >= MaxStale >= TTL`.
-  `Evict(tenant, principal)` drops a cached set after writes you own.
-- One document that fails to compile fails the whole set (503); dropping it
-  could drop a deny.
+- List: `iam.Constrain`, then `sqlfilter.Where` or `pathfilter.Prefixes`
+  (subtract the deny globs yourself). On error, do not query. Never loop
+  `Decide` over rows.
+- Errors: `ErrNoPrincipal`, `ErrTokenRejected` 401; `ErrNoMiddleware`,
+  `ErrPrincipalRejected` 500; other errors 503; denied 403. Never
+  collapse 403 and 503.
+- Cache TTL 60 s, stale up to 30 m on outage. `Evict(tenant,
+  principal)` after writes you own.

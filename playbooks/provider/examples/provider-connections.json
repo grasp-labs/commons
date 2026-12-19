@@ -1,0 +1,83 @@
+{
+  "note": "Bodies for `write /config/linked-services`. Hosts, names and vault keys are placeholders. Store each secret with `write /vault` first and paste the returned `key` into the placeholder. Settings field names match ds-protocol-sftp-py-lib 0.1.0, ds-protocol-http-py-lib 0.1.0, ds-provider-postgresql-py-lib 0.1.0, ds-provider-microsoft-py-lib 0.1.1 and ds-provider-azure-py-lib 0.1.0-beta.2.",
+  "linked_services": [
+    {
+      "name": "example-postgresql",
+      "type": "ds.resource.linked-service.postgresql",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "uri": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}"
+      }
+    },
+    {
+      "name": "example-microsoft-sql",
+      "type": "ds.resource.linked-service.microsoft-sql",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "server": "sql.example.com",
+        "database": "<database>",
+        "username": "<user>",
+        "password": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}"
+      }
+    },
+    {
+      "name": "example-azure-storage-access-key",
+      "type": "ds.resource.linked-service.azure-storage-account",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "account_name": "<storage_account>",
+        "access_key": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}"
+      }
+    },
+    {
+      "name": "example-azure-storage-client-credential",
+      "type": "ds.resource.linked-service.azure-storage-account",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "account_name": "<storage_account>",
+        "tenant_id": "<azure_tenant_id>",
+        "client_id": "<client_id>",
+        "client_secret": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}"
+      }
+    },
+    {
+      "name": "example-sftp-password",
+      "type": "ds.resource.linked-service.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "sftp.example.com",
+        "username": "<user>",
+        "password": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}",
+        "host_key_fingerprint": "<base64 MD5 fingerprint of the server host key>"
+      }
+    },
+    {
+      "name": "example-http-api-key",
+      "type": "ds.resource.linked-service.http",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "api.example.com",
+        "auth_type": "APIKey",
+        "api_key": {
+          "name": "Authorization",
+          "value": "Bearer @{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}"
+        }
+      }
+    }
+  ],
+  "dataset_reference": {
+    "note": "A dataset points at the linked service by the id returned from the create above. It never embeds the linked service or a credential.",
+    "name": "example-customers",
+    "type": "ds.resource.dataset.postgresql",
+    "version": "1.0.0",
+    "status": "active",
+    "linked_service_id": "<uuid>",
+    "settings": {"schema": "public", "table": "customers"}
+  }
+}

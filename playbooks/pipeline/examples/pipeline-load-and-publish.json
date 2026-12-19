@@ -1,0 +1,10 @@
+{
+  "id": "<pipeline uuid>",
+  "owner_id": "<mapped owner uuid>",
+  "payload": {
+    "strategy_policy": {
+      "load_mode": "snapshot",
+      "publish_mode": "replace"
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "note": "Account names, ids and vault keys are placeholders. Write a linked service to /config/linked-services first, then each dataset to /config/datasets with the returned id. Blob datasets need serializer and deserializer; table datasets must not send them.",
+  "linked_services": [
+    {
+      "name": "azure storage access key",
+      "status": "active",
+      "type": "ds.resource.linked-service.azure-storage-account",
+      "settings": {
+        "account_name": "examplestorage",
+        "access_key": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<secret_id>/prod}"
+      }
+    },
+    {
+      "name": "azure storage service principal",
+      "status": "active",
+      "type": "ds.resource.linked-service.azure-storage-account",
+      "settings": {
+        "account_name": "examplestorage",
+        "tenant_id": "<azure tenant id>",
+        "client_id": "<app registration client id>",
+        "client_secret": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<secret_id>/prod}"
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "orders blob csv",
+      "status": "active",
+      "type": "ds.resource.dataset.azure-blob",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "container_name": "exports",
+        "blob_name": "orders/orders.csv",
+        "create": {"overwrite_blob_if_exists": true, "new_container": true},
+        "purge": {"delete_container": false}
+      },
+      "serializer": {"format": "csv", "kwargs": {"index": false, "float_format": "%.6f"}},
+      "deserializer": {"format": "csv", "kwargs": {}}
+    },
+    {
+      "name": "orders blob parquet by prefix",
+      "status": "active",
+      "type": "ds.resource.dataset.azure-blob",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "container_name": "landing",
+        "prefix": "orders/2026/"
+      },
+      "serializer": {"format": "parquet", "kwargs": {}},
+      "deserializer": {"format": "parquet", "kwargs": {}}
+    },
+    {
+      "name": "customers table read",
+      "status": "active",
+      "type": "ds.resource.dataset.azure-table",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "table_name": "customers",
+        "read": {"query_filter": "PartitionKey eq 'NO'"}
+      }
+    },
+    {
+      "name": "customers table load",
+      "status": "active",
+      "type": "ds.resource.dataset.azure-table",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "table_name": "customers",
+        "create": {
+          "retry_on_table_being_deleted": true,
+          "retries_number": 10,
+          "sleep_seconds_between_retries": 30
+        },
+        "purge": {"delete_table": true, "wait_after_table_deletion": false}
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "Team and access",
+  "slug": "team-and-access",
+  "description": "Invite your colleagues, put them in access groups, and grant each group only what it needs.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-invite-colleagues.md",
+    "03-access-groups.md",
+    "04-policies.md",
+    "05-review-and-revoke.md"
+  ],
+  "cover": "assets/cover.png"
+}

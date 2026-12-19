@@ -2,67 +2,66 @@
 name: "ds-channels: outbound messaging"
 slug: ds-channels
 domain: service
-description: "Playbook for outbound messaging (email, SMS, Slack, Teams): what can be sent today, the planned ds-channels model of verified channels with idempotent delivery, and how to answer notification requests without overpromising."
-when_to_use: "A user asks to be notified, emailed, texted or pinged in Slack or Teams, wants alerts when a job succeeds or fails, or asks whether AI Commons can send messages on their behalf."
+description: "Playbook for outbound messaging (email, SMS, Slack, Teams, Google Chat): what ds-channels sends, who may send, what the assistant can and cannot send today, and how to answer notification requests without overpromising."
+when_to_use: "A user asks to be notified, emailed, texted or pinged in Slack, Teams or Google Chat, wants alerts when a job succeeds or fails, asks who may send messages, or asks whether AI Commons can send messages on their behalf."
 prefer_skills: []
-related_tools: [cat, write, info]
+related_tools: [send, status, ls, cat]
 examples: []
 ---
 
 ## What exists today
 
-- **No send tool.** No AI Commons tool sends an email, SMS, Slack or
-  Teams message. Do not improvise one through `run`, a workflow you
-  build ad hoc, or a raw HTTP call to a provider: there is no platform
-  sender, recipient verification or opt-out behind that path.
-- **ds-channels is not live.** The service is designed, not built. There
-  is no `/channels` path, no channel records and no delivery status to
-  check.
-- **The email activity** is the one working sender: an email task inside a
-  workflow sends through the platform's Microsoft Graph mailbox (see the
-  `workflow-functional` playbook). Wire it on the success or failure channel
-  of the task whose outcome matters, then confirm with one real run.
-- **Workflow `settings.notify` reports are broken today.** Config stores the
-  recipients under `email`, the workflow runtime reads `emails`, so no
-  report is sent. Do not promise them.
-- **Pipeline `settings.notify`** (`email`, `on_success`, `on_failure`)
-  is accepted and stored by Config, but no pipeline service sends
-  anything from it today. Do not promise pipeline alerts.
-- Inside a user's own Microsoft 365 tenant, sending mail is a provider
-  integration question; see the `provider-microsoft` playbook.
+- **The assistant sends with `send`** (see the `send` playbook): email,
+  SMS, and chat messages through the tenant's own Slack, Teams or Google
+  Chat install. Every send is confirmed by the user first. The tool is
+  offered only where the tenant allows it.
+- **Queued is not delivered.** `send` returns `/channels/messages/<id>`;
+  `status` on it says what became of the message, `ls /channels/messages`
+  lists the caller's messages. Canceling is not available yet. Claim
+  delivery only once `status` says `delivered`.
+- **Not available yet:** directory search ("find Anna"), messages to
+  people in other organizations' chat, replies and answer buttons, file
+  links, and workflow or pipeline `settings.notify`. Do not promise them or
+  improvise them through `run`, a workflow or a raw provider call.
+- **The email activity** in a workflow still sends through the platform's
+  Microsoft Graph mailbox (see the `workflow-functional` playbook).
+
+## What ds-channels sends
+
+One message (Markdown, at most 100 KB) to one recipient or up to 50, all
+queued or none. A recipient is a direct address or number, a chat user by
+email in the tenant's own workspace, a verified channel (an opted-in email
+or SMS, or a chat channel the app joined), or one of the sender's contacts.
+A direct recipient may fall back over kinds of the same address, e.g. chat
+then email.
+
+SMS goes only to numbers in the tenant's SMS countries (EEA, Switzerland and
+the UK at most). Sends can be scheduled up to 30 days ahead; quiet hours
+defer instead of refusing. Every email and SMS carries an opt-out and every
+chat DM mute buttons; opted-out or bounced recipients are refused, and the
+tenant cannot lift a recipient's opt-out.
+
+## Who may send
+
+Access is ordinary IAM. Bind a published policy to a group (see the
+`ds-iam` playbook):
+
+| Policy | Gives |
+| --- | --- |
+| `service.channels.user` | send to channels, direct email, SMS and chat; own messages, contacts and send rules; read channels, rules and countries |
+| `service.channels.admin` | everything in the tenant: channels, installs, suppressions, tenant rules, privacy requests, countries |
+| `ChannelsAgentLimits` | attach beside the user policy: agents only message colleagues in the tenant's chat, at most 5 per request |
+| `ChannelsAuditor` | read channels, messages, rules, suppressions and installs; cannot send |
+
+Further restrictions (no SMS, internal domains only) are tenant deny
+statements. Volume and timing belong in send rules, not IAM.
 
 ## Answering a notification request
 
-1. Say plainly what is and is not possible: email from a workflow task yes;
-   ad-hoc messages, SMS, Slack and Teams no.
-2. For job outcomes on a workflow, offer an email task and name the
-   recipients and the trigger back to the user before writing.
-3. For anything else, suggest the user watches the job (`status`,
-   `info`; see the `ds-state` playbook) or checks results in the app.
-4. Never claim a message was delivered. An email task is
-   fire-and-forget: there is no delivery record to show.
-
-## Planned ds-channels model (not available)
-
-Use this only to explain direction, never as something you can call.
-
-- One service owns recipients, provider credentials, delivery, retries,
-  idempotency and opt-outs. Tools, pipeline `notify` and agent job
-  notifications become clients; none talk to a provider directly.
-- **Channels** are tenant records of kind `email`, `sms`, `slack` or
-  `teams`, with status `pending`, `verified` or `disabled`. Only
-  verified channels are reachable: email and SMS by recipient double
-  opt-in, Slack and Teams by tenant-admin install. Callers never send to
-  a raw address.
-- **Messages** are plain text or Markdown with optional DS File
-  attachments, sent to one channel. An `Idempotency-Key` is required and
-  unique per tenant: a repeat returns the original message and never
-  sends twice. Accepted messages are queued and retried on transport
-  errors, 5xx and 429; other 4xx fail at once.
-- Bounces, complaints and STOP replies add the target to a suppression
-  list checked before every send.
-- Sequence: email first, then the tool and pipeline `notify`, then Slack
-  and Teams, then SMS. An in-app inbox is later still.
-
-When the service ships this playbook will name the tool and paths; until
-then treat any of the above as roadmap.
+1. For a message now or at a set time, use `send`: find the address first,
+   ask when more than one person matches, never guess.
+2. For job outcomes, offer an email task on the workflow; `settings.notify`
+   sends nothing yet.
+3. A refusal names its reason and next step: relay it. `not_installed`
+   means a tenant admin must connect the chat tool; `recipient_unreachable`
+   means the person is not in the tenant's chat, so send email.

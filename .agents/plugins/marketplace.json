@@ -1,0 +1,20 @@
+{
+  "name": "commons",
+  "interface": {
+    "displayName": "AI Commons"
+  },
+  "plugins": [
+    {
+      "name": "commons",
+      "source": {
+        "source": "local",
+        "path": "./plugins/commons-codex"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

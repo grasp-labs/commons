@@ -1,67 +1,258 @@
 {
-  "note": "Write order: workflow, then tasks under /config/workflows/<workflow-uuid>/tasks, then one dependency row per edge, then schedule and its map. Ids are placeholders for values returned by earlier writes.",
+  "note": "Scheduled export: approved ERP invoices are joined to customers and posted one by one to an accounting API. Write order: datasets (protocol-http, provider-postgresql), workflow, tasks under /config/workflows/<workflow-uuid>/tasks, one dependency row per edge to /config/maps/workflow-task-dependencies, then the schedule and its map. Ids are placeholders for values returned by earlier writes. More scenarios: workflow-webhook-intake.json, workflow-fan-out.json, workflow-monthly-report.json.",
+  "datasets": {
+    "<erp-invoices-dataset-uuid>": {
+      "name": "erp invoices",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<erp-linked-service-uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://erp.example.com/api/v2/invoices",
+        "params": {"status": "approved"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": ["data"]}}
+    },
+    "<customers-dataset-uuid>": {
+      "name": "crm customers",
+      "type": "ds.resource.dataset.postgresql",
+      "status": "active",
+      "linked_service_id": "<crm-linked-service-uuid>",
+      "settings": {
+        "schema": "crm",
+        "table": "customers",
+        "read": {"columns": ["customer_id", "customer_no", "name"], "filters": {"active": true}}
+      }
+    },
+    "<accounting-invoices-dataset-uuid>": {
+      "name": "accounting invoices",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<accounting-linked-service-uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://accounting.example.com/v1/ledgers/{ledger}/invoices",
+        "path_params": {"ledger": "<set via task overrides>"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    }
+  },
   "workflow": {
-    "name": "Orders to summary",
-    "description": "Reads open orders and writes a per-customer summary",
+    "name": "Invoice export",
+    "description": "Posts approved ERP invoices to the accounting API every weekday morning",
     "status": "active",
     "metadata": {},
     "tags": {},
     "settings": {
       "timeout": 900,
-      "notify": {"on_success": false, "on_failure": true, "email": ["ops@example.com"]},
+      "notify": {"on_success": false, "on_failure": false, "email": []},
       "compute_engine": "pandas",
       "executor": "lambda",
       "network": {"mode": "public"},
-      "variables": {"from": "@{get_start_date_last_month}"},
-      "retry": {"max_attempts": 1, "backoff_seconds": 0},
+      "variables": {
+        "ledger": "NO01",
+        "batch_id": "@{new_uuid4}"
+      },
+      "retry": {"max_attempts": 0, "backoff_seconds": 0},
       "max_concurrent_jobs": 1
     }
   },
   "tasks": [
     {
-      "name": "Read orders",
+      "name": "Read approved invoices",
       "version": "1.0.0",
+      "description": "overrides.params replaces the dataset's whole params object, so status is repeated. invoice_count is rendered after the task ran, from its own result, and published for later tasks",
       "status": "active",
       "type": "ds.workflow.task.io.read.dataset",
-      "dataset_id": "<orders-dataset-uuid>",
-      "settings": {"overrides": {"params": {"status": "open", "from": "#/variables/from"}}},
+      "dataset_id": "<erp-invoices-dataset-uuid>",
+      "settings": {
+        "overrides": {
+          "params": {"status": "approved", "ledger": "#/variables/ledger"}
+        },
+        "timeout": 300,
+        "variables": {
+          "invoice_count": "#/tasks/<read-invoices-task-uuid>/result/$.success.details.rows"
+        }
+      },
       "bindings": [],
       "condition": "all-success",
       "severity": "critical",
       "breakpoint": false
     },
     {
-      "name": "Summarise",
+      "name": "Read customers",
       "version": "1.0.0",
       "status": "active",
-      "type": "ds.workflow.task.operational.execution.python",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<customers-dataset-uuid>",
+      "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if invoices",
+      "version": "1.0.0",
+      "description": "Skipped on an empty read. Everything behind it is then skipped and the job still ends success",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-invoices-task-uuid>", "name": "Read approved invoices"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Shape invoices",
+      "version": "1.0.0",
+      "description": "One DuckDB query instead of a join, rename, dtypes and filter chain. Table names are the binding entries. Keys are normalised as text on both sides, and the date is returned as text so it can be sent in a JSON body",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.sql-query",
       "settings": {
-        "source": {
-          "kind": "inline",
-          "content": "import pandas as pd\n\n\ndef main(**kwargs) -> pd.DataFrame:\n    orders = kwargs[\"orders\"]\n    return orders.groupby(\"customer_id\", as_index=False)[\"amount\"].sum()\n"
-        },
-        "timeout": 60,
+        "query": "SELECT i.invoice_no, c.customer_no, c.name AS customer_name, ROUND(CAST(i.amount AS DOUBLE), 2) AS amount, COALESCE(NULLIF(TRIM(i.currency), ''), 'NOK') AS currency, strftime(CAST(i.due_date AS DATE), '%Y-%m-%d') AS due_date FROM invoices i JOIN customers c ON regexp_replace(CAST(c.customer_id AS VARCHAR), '\\.0$', '') = regexp_replace(CAST(i.customer_id AS VARCHAR), '\\.0$', '') WHERE CAST(i.amount AS DOUBLE) > 0 ORDER BY i.invoice_no",
+        "timeout": 120,
         "variables": {}
       },
       "bindings": [
         {
-          "source": {"kind": "task-ref", "ref": {"id": "<read-orders-task-uuid>", "name": "Read orders"}, "channel": "success"},
-          "target": {"kind": "port", "port": "inputs", "entry": "orders"}
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-invoices-task-uuid>", "name": "Only if invoices"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "invoices"}
+        },
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-customers-task-uuid>", "name": "Read customers"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "customers"}
         }
       ],
       "condition": "all-success",
       "severity": "critical",
       "breakpoint": false
+    },
+    {
+      "name": "Post invoices",
+      "version": "1.0.0",
+      "description": "One POST per row. #/variables values are rendered once before the task runs; $. values are filled from the row of each call. overrides.json and overrides.path_params replace those dataset keys as a whole",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<accounting-invoices-dataset-uuid>",
+      "settings": {
+        "batch_size": 1,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {
+          "path_params": {"ledger": "#/variables/ledger"},
+          "json": {
+            "batchId": "#/variables/batch_id",
+            "invoiceNo": "$.invoice_no",
+            "customer": {"number": "$.customer_no", "name": "$.customer_name"},
+            "amount": "$.amount",
+            "currency": "$.currency",
+            "dueDate": "$.due_date"
+          }
+        },
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<shape-invoices-task-uuid>", "name": "Shape invoices"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if rows failed",
+      "version": "1.0.0",
+      "description": "all-done so it runs after a failed or partly failed post. Binds the failure channel, which is empty after a clean post, so the guard is skipped",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<post-invoices-task-uuid>", "name": "Post invoices"}, "channel": "failure"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-done",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail failed rows",
+      "version": "1.0.0",
+      "description": "Attaches the rejected rows with their _ds_ error columns as failed_rows.csv. str_join builds text from literals and references; no literal contains a comma",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "@{str_join, 'Invoice export: rows rejected in ledger ', #/variables/ledger}",
+        "content": "@{str_join, 'Batch ', #/variables/batch_id, ' read ', #/variables/invoice_count, ' approved invoices. The attached rows were rejected. Run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["finance@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-failed-task-uuid>", "name": "Only if rows failed"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "failed_rows"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail export failure",
+      "version": "1.0.0",
+      "description": "Runs when a read or the query failed. Depends on all three, so it cannot know which one failed and does not reference an error arm",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Invoice export failed",
+        "content": "@{str_join, 'The invoice export failed before posting. Run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": false,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
     }
   ],
   "dependencies": [
-    {"workflow_task_id": "<summarise-task-uuid>", "dependency_id": "<read-orders-task-uuid>"}
+    {"workflow_task_id": "<guard-invoices-task-uuid>", "dependency_id": "<read-invoices-task-uuid>"},
+    {"workflow_task_id": "<shape-invoices-task-uuid>", "dependency_id": "<guard-invoices-task-uuid>"},
+    {"workflow_task_id": "<shape-invoices-task-uuid>", "dependency_id": "<read-customers-task-uuid>"},
+    {"workflow_task_id": "<post-invoices-task-uuid>", "dependency_id": "<shape-invoices-task-uuid>"},
+    {"workflow_task_id": "<guard-failed-task-uuid>", "dependency_id": "<post-invoices-task-uuid>"},
+    {"workflow_task_id": "<mail-failed-task-uuid>", "dependency_id": "<guard-failed-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<read-invoices-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<read-customers-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<shape-invoices-task-uuid>"}
   ],
   "schedule": {
-    "name": "Daily 06:00 UTC",
+    "name": "Weekdays 05:00 UTC",
     "status": "active",
     "type": "cron",
-    "cron": "0 6 * * *",
+    "cron": "0 5 * * 1-5",
     "settings": {}
   },
   "workflow_schedule": {"workflow_id": "<workflow-uuid>", "schedule_id": "<schedule-uuid>"}

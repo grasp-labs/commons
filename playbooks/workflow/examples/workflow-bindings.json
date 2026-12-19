@@ -1,0 +1,114 @@
+{
+  "note": "Write order: tasks under /config/workflows/<workflow-uuid>/tasks (workflow_id comes from the path), then one row per edge to /config/maps/workflow-task-dependencies. Match waits on both producers it binds, because neither is upstream of the other. Post waits only on Match and binds only Match; the path through Match already covers Parse payload and Read customers. Ids are placeholders for values returned by earlier writes.",
+  "tasks": [
+    {
+      "name": "Parse payload",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.functional.input.source",
+      "settings": {"format": "json", "kwargs": null, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "variable", "name": "payload"},
+          "target": {"kind": "port", "port": "payload"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Read customers",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<customers-dataset-uuid>",
+      "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Match orders to customers",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.sql-query",
+      "settings": {
+        "query": "SELECT o.order_id, o.amount, c.name FROM orders o JOIN customers c ON c.id = o.customer_id",
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<parse-payload-task-uuid>", "name": "Parse payload"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "orders"}
+        },
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-customers-task-uuid>", "name": "Read customers"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "customers"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Post matched orders",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<target-dataset-uuid>",
+      "settings": {
+        "batch_size": 0,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<match-task-uuid>", "name": "Match orders to customers"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail failed rows",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Order export: rows failed",
+        "content": "The attached rows were rejected by the target system.",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<post-task-uuid>", "name": "Post matched orders"}, "channel": "failure"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "failed_rows"}
+        }
+      ],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<match-task-uuid>", "dependency_id": "<parse-payload-task-uuid>"},
+    {"workflow_task_id": "<match-task-uuid>", "dependency_id": "<read-customers-task-uuid>"},
+    {"workflow_task_id": "<post-task-uuid>", "dependency_id": "<match-task-uuid>"},
+    {"workflow_task_id": "<mail-task-uuid>", "dependency_id": "<post-task-uuid>"}
+  ]
+}

@@ -1,7 +1,7 @@
 ---
 title: Copilot, files and media
 image: assets/copilot-media-flow.png
-image_alt: Microsoft Copilot connects through Commons MCP to query data, upload files, inspect images and extract PDF text.
+image_alt: Microsoft Copilot connects through Commons MCP to query data, inspect images and extract PDF text.
 ---
 # Give Copilot governed Commons capabilities
 
@@ -15,13 +15,13 @@ decide what its users can access.
 
 **Image understanding**
 
-`schema /files` → `write /files {content_base64}` → `inspect /files/<id>`
+Upload to DS File (app or File API) → `ls /files/<prefix>` → `inspect /files/<id>`
 
 **Exact PDF text**
 
-Upload the PDF, then `extract /files/<id>`. Use `inspect` instead when a scanned
+Upload the PDF to DS File, then `extract /files/<id>`. Use `inspect` instead when a scanned
 PDF has no text layer.
 
 Start in dev, prefer the approved AI Commons MCP connector, and grant only the
-tools and paths required by the agent. Direct MCP tool calls skip the
-gateway's P2/P3 approval tiers, so require confirmation for writes in Copilot.
+tools and paths required by the agent. Direct MCP tool calls follow the same
+allow, ask and deny rules as the chat.

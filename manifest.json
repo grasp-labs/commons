@@ -2,6 +2,7 @@
   "name": "commons",
   "version": "1.0.0",
   "assets": [
+    ".agents/plugins",
     ".claude-plugin",
     "plugins",
     "skills",

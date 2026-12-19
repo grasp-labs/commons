@@ -2,14 +2,14 @@
 name: "ds-tools: the tool plane"
 slug: ds-tools
 domain: service
-description: "How the AI Commons tools work together: the path model and roots, discovery before addressing, read and write effects, P0/P2/P3 approval tiers, output budgets and overflow files, timeouts, and the error classes."
+description: "How the AI Commons tools work together: the path model and roots, discovery before addressing, read and write effects, allow/ask/deny rules and approvals, output budgets and overflow files, timeouts, and the error classes."
 when_to_use: "Orienting in AI Commons before a multi-tool task, deciding which tool addresses a resource, or interpreting an approval, overflow, timeout or error class from any tool."
 prefer_skills: []
-related_tools: [ls, find, grep, cat, info, schema, write, rm, run, status, query, preview, text_to_sql, plot, extract, inspect, transcribe, frames, generate_image, websearch]
+related_tools: [ls, find, grep, cat, info, schema, write, rm, run, status, query, preview, text_to_sql, plot, report, export, extract, inspect, transcribe, frames, generate_image, websearch]
 examples: []
 ---
 
-Every AI Commons capability is one of 20 tools addressed by path. Each
+Every AI Commons capability is one of 22 tools addressed by path. Each
 tool runs under the caller's own token, so a backing service decides what
 the caller may see or change; a tool cannot widen it. Per-tool detail
 lives in each tool's playbook (same slug as the tool).
@@ -21,8 +21,7 @@ lives in each tool's playbook (same slug as the tool).
 external mounts. Resources are `/<service>/<type>/<id>`, e.g.
 `/kg/nodes/<uuid>`, `/config/workflows/<uuid>`, `/files/<uuid>/content`,
 `/datasets/gold/<uuid>`. Container nodes (`/`, `/config`, `/config/llm`,
-`/iam`) are virtual and list their children. `/governance/approvals/<id>`
-is served by the gateway, not a root (see Tiers).
+`/iam`) are virtual and list their children.
 
 ## Discovery before addressing
 
@@ -34,51 +33,50 @@ Most resources are addressed by UUID and no tool resolves names.
 3. Act: `schema` for the body, then `write` / `rm` / `run`; `status` for
    jobs.
 
-Data questions: `ls /datasets` → `preview` → `query` → `plot`.
+Data: `ls /datasets` → `preview` → `query` → `plot` → `report` →
+`export`.
 Documents: `extract` first, `inspect` for scans and images; `transcribe`
 for audio/video, `frames` for video stills. External: `websearch`.
-Media tools and `text_to_sql` are registered only where their backend is
-configured, so the catalogue may hold fewer than 20.
+Media tools and `text_to_sql` exist only where their backend is
+configured.
 
 ## Effects
 
 The catalogue classifies every tool `read` or `write`; there is no other
 class.
 
-- `write`: `write`, `rm`, `run`, `generate_image`, `frames`.
+- `write`: `write`, `rm`, `run`, `generate_image`, `frames`, `export`.
 - `read`: everything else, including tools that store an overflow or
-  result file (`query`, `plot`, `extract`, `inspect`, `transcribe`):
+  result file (`query`, `plot`, `report`, `extract`, `inspect`, `transcribe`):
   delivering what was read is not a mutation.
 - Plan posture dispatches only explicit reads. A write returns
   `not_executed_plan_posture`; keep reading, then propose the plan.
 - A tool missing from the tenant's allowlist fails with "tool not
   permitted" before any dispatch.
 
-## Approval tiers
+## Approvals
 
-The gateway resolves `(tool name, path argument)` against the tenant's
-ordered tier rules; the first match wins and no match means ungated.
+IAM rules on `tools:invokeTool` decide each call by tool and path: allow,
+ask or deny. Deny beats ask, ask beats allow; no rule is a deny.
 
-- **P0**: runs freely.
-- **P2**: synchronous confirmation. The call is not executed; the caller
-  gets a confirmation ask with a token bound to the exact arguments and
-  session, valid 10 minutes. Any changed argument invalidates it.
-- **P3**: asynchronous hold. Result `approval_required` with
-  `approval_id` and `path` `/governance/approvals/<id>`; an approver has
-  24 h to decide. Do not approve your own request; poll with `status` on
-  that path. Approvers get `approve` / `reject` (reject needs a reason).
+- **Ask**: the call does not run. It waits up to 24 hours for a person who
+  may approve, then runs once, as the requester, with the exact arguments
+  shown. A changed argument is asked about again.
+- A user's consent ("don't ask again") skips later questions, except
+  where a rule asks every time.
+- Result `approval_required`: the call waits. Make the same call again on
+  its own, not through a skill, to ask the person. An app or agent never
+  approves.
 
-Platform defaults (a tenant may add rules):
+Platform rules (a tenant may bind its own in place of the first row):
 
-| Tier | Rules |
+| Rule | Calls |
 | --- | --- |
-| P0 | `status` everywhere |
-| P2 | `write` under `/state`, `/kg/nodes`, `/kg/edges`, `/files`, `/config`, `/vault`; every `rm`, `run` |
-| P3 | `write` and `rm` under `/config/billing/**` and `/config/llm/**` (profiles, policy tiers, models, providers, MCP servers) |
+| Ask | `write` under `/state`, `/kg/nodes`, `/kg/edges`, `/files`, `/config`; every `rm` and `run` |
+| Ask, every time | any change under `/config/llm/**`, `/config/billing/**` and `/vault` |
 
-Rules match the call's `path` argument. A call without `path` is not gated,
-so always pass it (`generate_image` defaults to `/files`). `generate_image`
-and `frames` are never gated: config accepts no rules for them.
+A rule names a tool and the paths it addresses; a tool that addresses no
+path can still be given a rule.
 Put secrets in `/vault` and pass `/ds/vault/…` references, never
 plaintext.
 

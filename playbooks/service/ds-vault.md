@@ -42,7 +42,7 @@ That key, not the name or UUID, is what config references.
 ## Referencing from config
 
 - In string settings (linked-service and dataset credentials, headers, bodies), use `@{get_secret, <key>}`. Spaces around the comma are allowed, and the key itself cannot contain spaces or `}`. Substitution happens inside any string leaf, so `"Bearer @{get_secret, <key>}"` works.
-- In fields that ask for a vault key (event `settings.vault_ref`, MCP server `credential_ref`), use the bare key with no placeholder. MCP refs must belong to your tenant.
+- In fields that ask for a vault key (event `settings.keys[].vault_ref`, a legacy event's `settings.vault_ref`, MCP server `credential_ref`), use the bare key with no placeholder. The key must belong to your tenant. A webhook reads it from ds-ingress: `event`.
 
 Resolution happens at dispatch: the dispatcher looks the key up, decrypts it, and base64-decodes it, so the worker receives the original text. The resolved value reaches the worker, never the model. A key that does not exist fails the run. Nothing checks a placeholder when config is saved.
 

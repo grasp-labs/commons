@@ -79,13 +79,14 @@ Data and control flow are separate.
   Every map binding needs a unique `entry`.
 - Every value in `inputs` must be a DataFrame. A `variable` source bound into
   `inputs` fails input validation; use task settings for scalars.
-- `upstream` controls scheduling only. A task with empty `upstream` is ready
-  immediately, and a task-ref producer must be a transitive `upstream`
-  ancestor of the consumer. Always add the edge for every bound producer.
-- In ds-config, edges are rows in `/map/workflow-task-dependency/`
-  (`workflow_task_id` waits on `dependency_id`).
-- `condition`: `always`, `all-done`, `all-success`, `any-success`,
-  `all-failure`, `any-failure`. `severity`: `critical` or `minor`.
+- Dependency rows control scheduling only (`write
+  /config/maps/workflow-task-dependencies`: `workflow_task_id` waits on
+  `dependency_id`). The bound producer must be an ancestor, direct or through
+  a chain: `TaskA -> TaskB -> TaskC` lets TaskC bind TaskA. A binding adds no
+  edge. Nothing checks this at write time. No path, and a producer that has
+  not run fails the task with `Producer task run info not found`.
+- Ports, channels and conditions: `workflow-bindings`,
+  `workflow-run-conditions`.
 
 ## Common failures
 
@@ -98,7 +99,7 @@ Data and control flow are separate.
 | `PermissionError` | Network use inside the script |
 | `Input dict values must be pandas DataFrame instances` | Non-DataFrame bound into `inputs` |
 | `Script references (RefPythonScript) are not yet supported` | `kind: "ref"` |
-| Task runs before its input exists | Missing `upstream` edge |
+| `Producer task run info not found` | No path to the producer, or that producer stored no run |
 | Deserialization error | Unknown `type`/`version` or bad settings shape |
 
 ## Source

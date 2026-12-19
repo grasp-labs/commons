@@ -1,0 +1,257 @@
+{
+  "note": "Fan-out: for every active customer of one country that the CRM does not know yet, start a child workflow. Fire with run /config/workflows/<workflow-uuid> and payload {\"country\": \"NO\"}; a run without country fails at job start, because a workflow variable references it. Write order: datasets, workflow, tasks under /config/workflows/<workflow-uuid>/tasks, then one dependency row per edge. The child workflow must exist and carry the topic named in the Message API dataset. Publishing is not idempotent (ds-message), so retry.max_attempts is 0. Ids and hosts are placeholders.",
+  "datasets": {
+    "<customers-dataset-uuid>": {
+      "name": "crm customers",
+      "type": "ds.resource.dataset.postgresql",
+      "status": "active",
+      "linked_service_id": "<warehouse-linked-service-uuid>",
+      "settings": {
+        "schema": "crm",
+        "table": "customers",
+        "read": {"columns": ["customer_no", "name", "country"], "order_by": ["customer_no"]}
+      }
+    },
+    "<crm-account-dataset-uuid>": {
+      "name": "crm account by number",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<crm-api-linked-service-uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://crm.example.com/v1/accounts/{customer_no}",
+        "path_params": {"customer_no": "<set via task overrides>"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    },
+    "<message-api-dataset-uuid>": {
+      "name": "start workflow",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<platform-api-linked-service-uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://<platform-host>/api/message/v1/message/{topic}/",
+        "path_params": {"topic": "ds.workflow.pipeline.job.requested.v2"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    }
+  },
+  "workflow": {
+    "name": "Customer onboarding fan-out",
+    "description": "Starts one onboarding workflow per customer that is missing in the CRM",
+    "status": "active",
+    "metadata": {},
+    "tags": {},
+    "settings": {
+      "timeout": 3600,
+      "notify": {"on_success": false, "on_failure": false, "email": []},
+      "compute_engine": "pandas",
+      "executor": "fargate",
+      "network": {"mode": "nat"},
+      "variables": {
+        "country": "#/variables/payload/$.country",
+        "child_workflow_id": "<child-workflow-uuid>"
+      },
+      "retry": {"max_attempts": 0, "backoff_seconds": 0},
+      "max_concurrent_jobs": 1
+    }
+  },
+  "tasks": [
+    {
+      "name": "Read candidates",
+      "version": "1.0.0",
+      "description": "overrides.read replaces the dataset's whole read block, so columns and order_by are repeated next to the runtime filter. Filters are equality only",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<customers-dataset-uuid>",
+      "settings": {
+        "overrides": {
+          "read": {
+            "columns": ["customer_no", "name", "country"],
+            "filters": {"country": "#/variables/country", "active": true},
+            "order_by": ["customer_no"]
+          }
+        },
+        "timeout": 300,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if candidates",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-candidates-task-uuid>", "name": "Read candidates"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Look up in CRM",
+      "version": "1.0.0",
+      "description": "A read makes one call; only a batched task calls once per row. The dataset method is GET, so this create task is a lookup per customer. Accounts that exist come out on success (the API responses), customers the API rejected come out on failure as input rows with _ds_ columns. A 404 is not retried. minor, because not found is an expected outcome and must not fail the job",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<crm-account-dataset-uuid>",
+      "settings": {
+        "batch_size": 1,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {
+          "path_params": {"customer_no": "$.customer_no"}
+        },
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-candidates-task-uuid>", "name": "Only if candidates"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if lookups failed",
+      "version": "1.0.0",
+      "description": "all-done: the lookup ends failure as soon as one customer is missing. Skipped when every customer was found, because the failure channel is then empty",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<lookup-task-uuid>", "name": "Look up in CRM"}, "channel": "failure"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-done",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Missing in CRM",
+      "version": "1.0.0",
+      "description": "Keeps the 404 rows. Rows that failed for another reason, such as a 401 or a timeout, are dropped here; branch them off the same guard if they must be reported",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.query",
+      "settings": {"expr": "_ds_status_code == 404", "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-lookups-task-uuid>", "name": "Only if lookups failed"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Start onboarding",
+      "version": "1.0.0",
+      "description": "One Message API call per missing customer. id and requested_by_run are the same in every call; the $. values come from the row. The success channel holds the publish responses with request_id and job_id. No rows means no call and success. retry is 0: a publish with an unknown outcome must not be sent again",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<message-api-dataset-uuid>",
+      "settings": {
+        "batch_size": 1,
+        "retry": 0,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {
+          "json": {
+            "id": "#/variables/child_workflow_id",
+            "payload": {
+              "customer_no": "$.customer_no",
+              "name": "$.name",
+              "country": "#/variables/country",
+              "requested_by_run": "#/variables/run_id"
+            }
+          }
+        },
+        "timeout": null,
+        "variables": {
+          "started_count": "#/tasks/<start-onboarding-task-uuid>/result/$.success.details.rows"
+        }
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<missing-task-uuid>", "name": "Missing in CRM"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Only if jobs started",
+      "version": "1.0.0",
+      "description": "all-done so the jobs that did start are reported even when some publishes failed. Skipped when nothing was started",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.channel-guard",
+      "settings": {"allow_empty": false, "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<start-onboarding-task-uuid>", "name": "Start onboarding"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-done",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail started jobs",
+      "version": "1.0.0",
+      "description": "Attaches the publish responses as started.csv. started_count was published by Start onboarding",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "@{str_join, 'Onboarding started for ', #/variables/started_count, ' customers in ', #/variables/country}",
+        "content": "@{str_join, 'The attached jobs were started by run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["crm-ops@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<guard-started-task-uuid>", "name": "Only if jobs started"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "started"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<guard-candidates-task-uuid>", "dependency_id": "<read-candidates-task-uuid>"},
+    {"workflow_task_id": "<lookup-task-uuid>", "dependency_id": "<guard-candidates-task-uuid>"},
+    {"workflow_task_id": "<guard-lookups-task-uuid>", "dependency_id": "<lookup-task-uuid>"},
+    {"workflow_task_id": "<missing-task-uuid>", "dependency_id": "<guard-lookups-task-uuid>"},
+    {"workflow_task_id": "<start-onboarding-task-uuid>", "dependency_id": "<missing-task-uuid>"},
+    {"workflow_task_id": "<guard-started-task-uuid>", "dependency_id": "<start-onboarding-task-uuid>"},
+    {"workflow_task_id": "<mail-started-task-uuid>", "dependency_id": "<guard-started-task-uuid>"}
+  ]
+}

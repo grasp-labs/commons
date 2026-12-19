@@ -1,6 +1,6 @@
 ---
 name: commons-ingress
-description: ds-ingress webhooks on Commons. Let a source system (Tripletex, Xledger, HubSpot, Visma, Jobbnorge, API key or OAuth) trigger blocks, with signature verification against a vault secret. Use when setting up, testing or debugging webhook-triggered runs.
+description: ds-ingress webhooks on Commons. Set up a config event so a sender can start blocks, with the signing secret in vault. Use when setting up, testing or debugging webhook-triggered runs.
 ---
 
 # ds-ingress
@@ -8,48 +8,42 @@ description: ds-ingress webhooks on Commons. Let a source system (Tripletex, Xle
 `https://grasp-daas.com/api/ingress[-dev]/v1`. Receives a webhook, verifies it, and publishes a run
 request for **every block mapped to the event**.
 
-| Endpoint | Auth |
+Use Standard Webhooks. A vendor preset is only for a sender that signs in its own way.
+
+| scheme | Endpoint |
 |---|---|
-| `POST /webhook/{event_id}/` | No JWT: the provider signature **is** the authentication |
-| `POST /oauth/webhook/{event_id}/` | Bearer JWT |
+| `standard_webhooks` | `POST /standard-webhooks/{event_id}/` |
+| `http_message_signatures` | `POST /http-signatures/{event_id}/` |
+| `oauth2` | `POST /oauth/webhook/{event_id}/` (bearer token) |
+| `legacy` | `POST /webhook/{event_id}/` |
+
+`{event_id}` is the config event's UUID. It selects the event, and the event selects the tenant, the secret and the blocks.
 
 ## Set up
 
-1. Store the provider's signing secret in vault (user's terminal, `commons-vault`).
-2. Create the event in Config:
+1. Store the signing secret in vault (`commons-vault`). `value` is the base64 of the secret bytes. Keep the returned `key` (`/ds/vault/...`). A `whsec_` secret is stored as the part after the prefix.
+2. Create the event:
 
    ```json
    POST /event/
-   {"name": "tripletex-accounts", "type": "webhook", "status": "active",
-    "settings": {"type": "webhook", "provider": "tripletex", "validate_payload": true,
-                 "vault_ref": "<secret key>", "vault_id": "<secret id>"}}
+   {"name": "webshop-orders", "type": "webhook", "status": "active",
+    "settings": {"format": "json", "scheme": "standard_webhooks", "validate_payload": false,
+                 "keys": [{"vault_ref": "<secret key>"}]}}
    ```
 
-3. Map blocks: `POST /map/workflow-event/` `{"workflow_id", "event_id"}` (or pipeline, clone).
-4. Give the provider `https://grasp-daas.com/api/ingress[-dev]/v1/webhook/<event_id>/`.
+3. Map blocks: `POST /map/workflow-event/` `{"workflow_id", "event_id"}` (or pipeline, clone). The block is `active`.
+4. Give the sender `https://grasp-daas.com/api/ingress[-dev]/v1/standard-webhooks/<event_id>/`.
+   It signs with `webhook-id`, `webhook-timestamp` and `webhook-signature`.
 
-| `provider` | Verified via |
-|---|---|
-| `xledger` | `X-XL-Webhook-Signature` + `Date` |
-| `hubspot_v1`, `hubspot_v2`, `hubspot_v3` | `X-HubSpot-Signature[-v2\|-v3]` (+ timestamp for v3) |
-| `tripletex` | `Authorization` |
-| `jobbnorge` | `X-Jobbnorge-Signature` |
-| `visma_bnxt` | `x-vwd-signature-v1` |
-| `api_key` | `X-Api-Key` |
-
-Keep `validate_payload: true`; without it anyone with the URL can trigger runs. For a provider not
-listed, ask the platform team.
+`legacy` sets `provider` (`xledger`, `hubspot_v1`, `hubspot_v2`, `hubspot_v3`, `tripletex`, `jobbnorge`, `visma_bnxt`, `api_key`) and `vault_ref` to the bare key, and uses `/webhook/<event_id>/`.
 
 ## Behaviour
 
-- Pipelines triggered by webhook run in **webhook mode**: bronze is skipped and the payload goes
-  straight to silver → gold.
-- Workflows receive the body as `payload`.
-- Each webhook run counts against the tenant's rate limits and may queue. Bursty sources share
-  the pool with schedules and manual runs (see `commons-message`).
+- Workflows and clones receive the body as `payload`.
+- A pipeline webhook is a trigger. Its payload is the mapping's settings, and bronze still reads the source.
+- The same `webhook-id` is remembered for 10 minutes. A legacy delivery starts a run every time.
 - Follow runs in ds-state (`commons-state`).
 
 ## Debug
 
-401/403 = signature, secret or header mismatch (check `provider` and the vault secret). 404 = wrong or
-inactive event id. Run accepted but nothing ran = no active map or inactive block.
+401 = signature or secret mismatch. 404 = unknown event id. 409 = event or mapped block not `active`. 500 = `vault_ref` is not a key of this tenant, or the stored value does not base64-decode.

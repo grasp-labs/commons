@@ -1,0 +1,10 @@
+{
+  "pipeline_id": "<pipeline uuid>",
+  "schedule_id": "<schedule uuid>",
+  "settings": {
+    "strategy_policy": {
+      "load_mode": "incremental",
+      "publish_mode": "upsert"
+    }
+  }
+}

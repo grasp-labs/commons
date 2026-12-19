@@ -1,0 +1,14 @@
+{
+  "name": "Automate your work",
+  "slug": "automate-your-work",
+  "description": "Choose between a clone, a workflow and a prism, start it on a schedule or an event, and read the result.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-choose-the-block.md",
+    "03-clones.md",
+    "04-workflows.md",
+    "05-triggers-and-runs.md"
+  ],
+  "cover": "assets/cover.png"
+}

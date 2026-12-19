@@ -4,6 +4,8 @@
     {
       "name": "example-basic",
       "type": "ds.resource.linked-service.soap",
+      "version": "1.0.0",
+      "status": "active",
       "settings": {
         "wsdl": "https://ws.example.com/Data.asmx?WSDL",
         "auth_type": "Basic",
@@ -14,6 +16,8 @@
     {
       "name": "example-xledger-token-exchange",
       "type": "ds.resource.linked-service.soap",
+      "version": "1.0.0",
+      "status": "active",
       "settings": {
         "wsdl": "https://<data-host>/FileUpload.asmx?WSDL",
         "auth_type": "BasicWithTokenExchange",
@@ -30,6 +34,8 @@
     {
       "name": "example-24sevenoffice-cookie-session",
       "type": "ds.resource.linked-service.soap",
+      "version": "1.0.0",
+      "status": "active",
       "settings": {
         "wsdl": "https://<data-host>/ProjectService.asmx?wsdl",
         "auth_type": "CookieSession",
@@ -55,6 +61,8 @@
     {
       "name": "example-parameter-based",
       "type": "ds.resource.linked-service.soap",
+      "version": "1.0.0",
+      "status": "active",
       "settings": {
         "wsdl": "https://ws.example.com/service?wsdl",
         "auth_type": "ParameterBased",
@@ -70,6 +78,8 @@
     {
       "name": "example-read-records",
       "type": "ds.resource.dataset.soap",
+      "version": "1.0.0",
+      "status": "active",
       "linked_service_id": "<linked_service_uuid>",
       "settings": {"method": "GetRecords", "kwargs": {"sFilter": "ChangedAfter=2026-01-01"}},
       "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": ["Records", "Record"]}}
@@ -77,6 +87,8 @@
     {
       "name": "example-create-order-per-row",
       "type": "ds.resource.dataset.soap",
+      "version": "1.0.0",
+      "status": "active",
       "linked_service_id": "<linked_service_uuid>",
       "settings": {"method": "CreateOrder", "kwargs": {"CustomerId": "$.CustomerId", "Amount": "$.Amount"}},
       "deserializer": {"format": "semi-structured-json", "kwargs": {}}

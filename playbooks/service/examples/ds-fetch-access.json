@@ -1,0 +1,12 @@
+{
+  "name": "AcmeInvoicesReader",
+  "status": "active",
+  "statements": [
+    {"sid": "AcmeRows", "effect": "allow",
+     "actions": ["fetch:listDataset", "fetch:getDataset", "fetch:query"],
+     "resources": ["crn:aic::fetch::dataset:gold/<dataset-id>/owner_id=<owner-id>/**"]},
+    {"sid": "NoPeopleData", "effect": "deny",
+     "actions": ["fetch:*"],
+     "resources": ["crn:aic::fetch::dataset:gold/<dataset-id>/*/department=people/**"]}
+  ]
+}

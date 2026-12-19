@@ -1,0 +1,201 @@
+# AI Commons
+
+> Governed multi-tenant AI platform for building, operating, and improving human and digital workforces over shared data, tools, compute, and knowledge.
+
+- Website: https://www.aic-project.com
+- MCP endpoint: https://api.aic-project.com/api/ai-gateway/v1/mcp
+- OAuth issuer: https://auth.grasp-daas.com
+- Public repository: https://github.com/grasp-labs/commons
+
+## Discovery
+
+- [AGENTS.md](AGENTS.md): Orientation and safety rules for coding agents
+- [llms-full.txt](llms-full.txt): Complete single-file text reference of skills, playbooks, and active news
+- [server.json](server.json): Official MCP Registry manifest for the remote Streamable HTTP server
+- [NEWS.md](NEWS.md): Reviewed platform announcements
+- [Book of Commons](book/ai-commons.pdf): Complete platform reference guide
+
+## Services
+
+- `ds-agent` (ai): Emerging fenced agent compute and compliance evidence assembly
+- `ds-ai-gateway` (ai): OpenAI, Anthropic and MCP harness over Bedrock and Vertex with user-scoped facts and recall
+- `ds-channels` (messaging): Outbound messaging to people and channels by email, SMS, Slack, Teams and Google Chat
+- `ds-config` (control): Tenants, compute blocks, datasets, schedules and linked services
+- `ds-fetch` (data): Tenant datalake access
+- `ds-file` (data): Files, content and metadata
+- `ds-iam` (control): Groups, policies, actions and bindings
+- `ds-ingress` (triggers): Webhook trigger
+- `ds-knowledge-graph` (knowledge): Nodes, edges, evidence and retrieval
+- `ds-message` (triggers): On-demand compute-block trigger
+- `ds-share` (data): Time-limited, use-limited links to platform files for recipients without an account
+- `ds-state` (state): Versioned state and compute job status
+- `ds-tools` (tools): Tool execution plane
+- `ds-vault` (control): Secrets and envelope encryption
+
+## Compute blocks
+
+- `agent` (emerging): config `ds-config`, status `ds-state`
+- `clone` (active): config `ds-config`, status `ds-state`
+- `pipeline` (active): config `ds-config`, status `ds-state`
+- `workflow` (active): config `ds-config`, status `ds-state`
+
+## Governed tools
+
+- [cat](playbooks/tool/cat.md): files (read)
+- [export](playbooks/tool/export.md): media (write)
+- [extract](playbooks/tool/extract.md): media (read)
+- [find](playbooks/tool/find.md): files (read)
+- [frames](playbooks/tool/frames.md): media (write)
+- [generate_image](playbooks/tool/generate_image.md): media (write)
+- [grep](playbooks/tool/grep.md): files (read)
+- [info](playbooks/tool/info.md): data (read)
+- [inspect](playbooks/tool/inspect.md): media (read)
+- [ls](playbooks/tool/ls.md): files (read)
+- [plot](playbooks/tool/plot.md): media (read)
+- [preview](playbooks/tool/preview.md): data (read)
+- [query](playbooks/tool/query.md): data (read)
+- [report](playbooks/tool/report.md): media (read)
+- [rm](playbooks/tool/rm.md): files (write)
+- [run](playbooks/tool/run.md): compute (write)
+- [schema](playbooks/tool/schema.md): data (read)
+- [send](playbooks/tool/send.md): messaging (write)
+- [status](playbooks/tool/status.md): compute (read)
+- [text_to_sql](playbooks/tool/text_to_sql.md): data (read)
+- [transcribe](playbooks/tool/transcribe.md): media (read)
+- [websearch](playbooks/tool/websearch.md): web (read)
+- [write](playbooks/tool/write.md): files (write)
+
+## Skills
+
+- [commons](skills/commons/SKILL.md): Entry point for AI Commons (Grasp DaaS). Platform map, environments, login and tokens, Commons MCP setup, error codes, and which commons-* skill to load next. Use for any Commons question or task, or when Commons MCP tools fail to connect.
+- [commons-ai-gateway](skills/commons-ai-gateway/SKILL.md): ds-ai-gateway, the Commons AI control plane. OpenAI and Anthropic compatible model endpoints on Bedrock and Vertex, the MCP server, tenant LLM profiles, tool grants, approvals, guardrails, external MCP servers, platform skills and playbooks. Use when calling models through Commons, configuring AI policy, connecting MCP clients or registering MCP servers.
+- [commons-clone](skills/commons-clone/SKILL.md): Build, run and debug Commons clones. Source and target datasets, conflict policies (overwrite/delta), mappings, batching, triggers, and job status. Use when copying provider-backed data between datasets outside a medallion pipeline, or when a clone run fails.
+- [commons-config](skills/commons-config/SKILL.md): ds-config, the Commons source of truth. Resources, list and filter conventions, create and update semantics, linked services, datasets, compute blocks, schedules, events, maps, runtime profiles and LLM policy, plus change events. Use when reading or changing any tenant configuration or scheduling a block.
+- [commons-copilot-agent](skills/commons-copilot-agent/SKILL.md): Build a Microsoft Copilot Studio agent that uses the governed AI Commons MCP server to query DS-Fetch data, inspect images in DS File, or extract exact text from PDFs. Use when designing, connecting, granting or testing a Copilot agent against Commons.
+- [commons-datalake](skills/commons-datalake/SKILL.md): Build a Commons medallion datalake (pipeline). Linked service, bronze dataset, aic-gold Facet, Prism/pipeline with silver SQL, runtime profiles, triggers, and querying gold. Use when ingesting a source into queryable tables, creating or changing a pipeline/Prism, or explaining bronze → silver → gold.
+- [commons-fetch](skills/commons-fetch/SKILL.md): ds-fetch, read-only SQL (DuckDB) over the Commons datalake. Find datasets, name gold, silver and bronze tables, write efficient aggregate queries, and respect limits. Use for any data question against a tenant's lake, via the query tool or the REST API.
+- [commons-file](skills/commons-file/SKILL.md): ds-file on Commons. Upload, version, tag, search, download and share files and documents, and read PDFs, images, audio and video with the media tools. Use when storing or reading any file, document or generated artifact on Commons.
+- [commons-iam](skills/commons-iam/SKILL.md): ds-iam authorization on Commons. Policies, actions, CRNs, wildcards, the aic tenant placeholder, conditions, groups, members, bindings, managed policies, and debugging 403. Use when granting or checking access, writing a policy, or a call fails with 403.
+- [commons-ingress](skills/commons-ingress/SKILL.md): ds-ingress webhooks on Commons. Set up a config event so a sender can start blocks, with the signing secret in vault. Use when setting up, testing or debugging webhook-triggered runs.
+- [commons-knowledge-graph](skills/commons-knowledge-graph/SKILL.md): ds-knowledge-graph on Commons. Typed nodes, edges and evidence, hybrid keyword and vector search, RAG retrieval with hop expansion, and how playbooks are indexed. Use when modelling entities, searching knowledge, adding citations or retrieving context for an answer.
+- [commons-message](skills/commons-message/SKILL.md): ds-message, the on-demand trigger on Commons. Run a workflow, pipeline or clone now with an optional payload, pick the right topic, and track the resulting job. Use when the user wants to start, re-run or test a compute block.
+- [commons-provider](skills/commons-provider/SKILL.md): Author and verify Commons resource providers. Bootstrap from ds-common-python-template, then implement the hard linked-service and dataset contracts from ds-resource-plugin-py-lib. Covers resource.yaml, ds.providers/ds.protocols entry points, schema alignment, and clone/pipeline method needs. Use when creating or changing a ds-provider-* or ds-protocol-* library, or when a compute block fails on a backend plugin.
+- [commons-publish](skills/commons-publish/SKILL.md): Publish content to Commons. Playbooks (ds-file plus KG node), courses (BFF /api/web-api/courses), books (ds-file book/ prefix), public site pages (content/site, replacing the Site CMS) and legal policy versions (content/policies), privately or public via safe aic content plan/apply. Use when writing, uploading, updating or making public a playbook, course, book, public site page, or terms, privacy or cookie policy.
+- [commons-safety](skills/commons-safety/SKILL.md): Data safety for coding agents using AI Commons. Least-privilege IAM, explicit tool approvals, AI profiles, model routing, keeping PII and secrets out of model context, Claude Code's optional plugin guard, and leak response. Use before any agent touches tenant data or other sensitive material.
+- [commons-state](skills/commons-state/SKILL.md): ds-state on Commons. Compute-block job status, pipeline stages, run statistics, and tenant key/value state with TTL. Use when following or debugging a run, listing recent jobs, or storing small state such as checkpoints and flags.
+- [commons-talk-to-data](skills/commons-talk-to-data/SKILL.md): Answer natural-language questions over governed Commons datasets with preview, text_to_sql and query. Use when building a conversational data agent, validating generated SQL, or explaining how Commons lets users talk to data.
+- [commons-tools](skills/commons-tools/SKILL.md): The 22 Commons tools (ls, find, cat, info, grep, schema, write, rm, run, status, preview, query, text_to_sql, plot, report, export, inspect, extract, transcribe, frames, generate_image, websearch) with their inputs, path model and proven call sequences. Use whenever calling Commons MCP tools or choosing between a tool and a REST call.
+- [commons-vault](skills/commons-vault/SKILL.md): ds-vault secrets on Commons. Create, rotate and reference secrets without exposing values, secret references in linked services, events and MCP servers. Use whenever a credential, API key, token or password is involved.
+- [commons-workflow](skills/commons-workflow/SKILL.md): Build, run and debug Commons workflows. Workflow settings, task types, bindings, dependencies, triggers, and local prototyping with ds-workflow-manager. Use when creating or editing a workflow or task, wiring a DAG, or when a workflow run fails.
+
+## Playbooks
+
+- [Agent compute block](playbooks/block/agent.md): What the agent compute block is (a versioned, fenced agent definition run as a job with compliance evidence by default), its current status (designed, not yet runnable), how a definition is shaped, and how it differs from chat in the AI Gateway.
+- [Clone compute block](playbooks/block/clone.md): Configure and run a clone that copies one source dataset into one target dataset, with column mappings and overwrite or snapshot-based delta sync.
+- [Pipeline compute block (Prism datalakehouse)](playbooks/block/pipeline.md): Configure, run and query a Prism pipeline that lands one source dataset through bronze, silver and gold layers, with snapshot or incremental loads and upsert or replace publishing.
+- [Workflow compute block](playbooks/block/workflow.md): Author and run a workflow end to end - workflow, tasks, dependency edges, bindings, variables, triggers, retries, and job status.
+- [Choose a compute block](playbooks/compute/compute-choose-job.md): Decide whether a data job is a pipeline, a workflow or a clone, from what each block reads, writes and accepts per run.
+- [Runtime profiles and runtime settings](playbooks/compute/compute-runtime.md): Executor, network mode, timeout, memory, cpu and retry for compute blocks, as runtime profiles referenced by a pipeline and as inline settings on a workflow or clone.
+- [event](playbooks/event/event.md): Set up a webhook event: store the signing secret in ds-vault, point the ds-config event at that key, and give the sender the ds-ingress URL that contains the event id.
+- [memory](playbooks/memory/memory.md): Playbook for conversation memory, covering saved facts (remember / forget), the recall episodic index of per-session summaries versus full chat transcripts in State, the indexed_sessions disambiguator, joining a recall hit to its transcript, and the leading-slash key prefix trap.
+- [Pipeline gold contract](playbooks/pipeline/pipeline-gold-contract.md): The settings of a ds.resource.dataset.aic-gold dataset (publish_mode, primary_key_fields, ordering_field, delete_field, history_mode, partition_keys) and how the gold stage merges, versions, deletes and rejects rows with them.
+- [Pipeline load and publish modes](playbooks/pipeline/pipeline-load-and-publish.md): How load_mode (snapshot or incremental) and publish_mode (upsert or replace) are stored, overridden for one run through strategy_policy, and how bronze checkpoints and empty reads behave.
+- [Pipeline owner and retention](playbooks/pipeline/pipeline-owner-retention.md): How a pipeline's owner_id becomes the owner partition of the gold dataset, how partition_keys relate to it, what artifact_policy retention does to bronze and silver files, and what remains when a pipeline is deleted.
+- [Pipeline silver SQL](playbooks/pipeline/pipeline-silver-sql.md): The pipeline transform object with sql_query and non_null_columns, the DuckDB SELECT grammar ds-config accepts for the silver stage, and the errors a rejected or failing query returns.
+- [Pipeline stages](playbooks/pipeline/pipeline-stages.md): What the bronze, silver and gold stages of a pipeline job each read, do and write, which dataset belongs to which stage, and how an empty or failed stage ends the job.
+- [Pipeline triggers](playbooks/pipeline/pipeline-triggers.md): How a pipeline job is started manually with run, by a schedule mapping or by an event mapping, which strategy_policy each start carries, and how fires queue.
+- [Playbook](playbooks/playbook/playbook.md): Author, validate, and publish AI Commons playbooks: format, limits, storage, discovery, and review rules.
+- [GraphQL protocol](playbooks/protocol/protocol-graphql.md): Configure generic GraphQL datasets with ds-protocol-graphql-py-lib on top of an HTTP linked service.
+- [HTTP protocol](playbooks/protocol/protocol-http.md): Configure HTTP linked services and datasets (ds-protocol-http-py-lib) for REST/JSON endpoints in workflows.
+- [OData protocol](playbooks/protocol/protocol-odata.md): Read an OData entity set with ds.resource.linked-service.http and ds.resource.dataset.http: query options in params, $skip/$top offset pagination, a semi-structured-json deserializer, and the OData features the HTTP dataset cannot do.
+- [SFTP protocol](playbooks/protocol/protocol-sftp.md): Configure ds.resource.linked-service.sftp and ds.resource.dataset.sftp (ds-protocol-sftp-py-lib) to read, create, upsert, list, rename and purge files in a remote folder by name or fnmatch pattern.
+- [SOAP protocol](playbooks/protocol/protocol-soap.md): Configure SOAP linked services and datasets (ds-protocol-soap-py-lib, zeep) to call WSDL operations in workflows.
+- [AIC provider](playbooks/provider/provider-aic.md): Configure ds.resource.dataset.aic-gold datasets as pipeline publish targets, and the platform's grasp-cart, grasp-ingress and grasp-file datasets that read through the AWS and HTTP linked services.
+- [AWS provider](playbooks/provider/provider-aws.md): Configure the ds.resource.linked-service.aws linked service (account id, access key pair, region) that grasp-cart and grasp-ingress datasets connect through, and tell it apart from the provisioned aic-aws linked service.
+- [Azure Storage provider](playbooks/provider/provider-azure.md): Configure the Azure storage-account linked service and its azure-blob and azure-table datasets, covering read, create, update, upsert, delete and purge and the batch limits of Azure Table.
+- [Provider connections](playbooks/provider/provider-connections.md): Create, inspect and choose linked services under /config/linked-services: the record fields, the ds.resource.linked-service.* types with their required settings, and which settings take @{get_secret, ...} vault references.
+- [Provider datasets](playbooks/provider/provider-datasets.md): Author dataset records under /config/datasets and predict what read, create, update, upsert, delete, purge, list and rename do with input, output, identity columns, batching and the checkpoint for each ds.resource.dataset.* type.
+- [Microsoft SQL Server provider](playbooks/provider/provider-microsoft.md): Configure SQL Server linked services and single-table datasets with ds-provider-microsoft-py-lib.
+- [PostgreSQL provider](playbooks/provider/provider-postgresql.md): Configure the PostgreSQL linked service (connection URI and pool) and single-table postgresql datasets, covering read, create, update, upsert, delete and purge with identity columns.
+- [PowerOffice Go provider](playbooks/provider/provider-powerofficego.md): Configure the PowerOffice Go linked service (application key, client key, subscription key) and read-only powerofficego datasets addressed by data_product, with paging, field selection, filters and incremental reads.
+- [Provider serde](playbooks/provider/provider-serde.md): Choose the serializer and deserializer blocks on a dataset record: the formats csv, json, parquet, xml, semi-structured-json and binary, their pandas kwargs, which dataset types require, allow or forbid the blocks, and the SerializationError and DeserializationError cases.
+- [Tripletex provider](playbooks/provider/provider-tripletex.md): Configure the Tripletex linked service (consumer and employee tokens exchanged for a session) and read-only tripletex datasets addressed by a packaged product_name or a custom read.path, with offset and date-window paging and incremental reads.
+- [Visma Business NXT provider](playbooks/provider/provider-visma-bnxt.md): Read Visma Business NXT through its GraphQL service with an OAuth2 ds.resource.linked-service.http linked service and ds.resource.dataset.http datasets that POST one query, including company discovery and general-ledger balances for a pipeline.
+- [Xledger provider](playbooks/provider/provider-xledger.md): Configure Xledger GraphQL datasets via packaged entrypoints in ds-provider-xledger-py-lib.
+- [ds-ai-gateway: the AI harness](playbooks/service/ds-ai-gateway.md): How the AI Gateway harness behaves: OpenAI/Anthropic/MCP edges, the resolved LLM profile and its clamps, discover_tools/expand_tool and the working set, allow/ask/deny rules and approvals, plan posture, X-Session-ID, compaction, and rate limits.
+- [ds-channels: outbound messaging](playbooks/service/ds-channels.md): Playbook for outbound messaging (email, SMS, Slack, Teams, Google Chat): what ds-channels sends, who may send, what the assistant can and cannot send today, and how to answer notification requests without overpromising.
+- [ds-config: configuration](playbooks/service/ds-config.md): Author and change AI Commons configuration under /config safely: resource types, references between them, create order, delete order and conflicts, and secrets as vault references.
+- [ds-fetch: datalake access](playbooks/service/ds-fetch.md): Playbook for reading the datalake through ds-fetch: gold datasets versus bronze/silver pipeline runs, discovery before SQL, the DuckDB SELECT dialect and function allowlist, row/size/time limits, history rows, caching and freshness, and IAM grants down to owner and partition.
+- [ds-file: files](playbooks/service/ds-file.md): Store, organise, find and share AI Commons files in /files: metadata record vs content, path rules, uniqueness, tags, paging, platform path conventions, and ACL and issuer visibility.
+- [ds-iam: access management](playbooks/service/ds-iam.md): Grant, review and debug access on AI Commons with ds-iam policies, groups, members and bindings; author CRN patterns and conditions; enforce in services with Decide and Constrain.
+- [ds-ingress: webhook triggers](playbooks/service/ds-ingress.md): How ds-ingress turns a verified webhook into runs: which route matches the event scheme, which blocks it publishes, and what the workflow, clone and pipeline receive.
+- [ds-knowledge-graph: the knowledge graph](playbooks/service/ds-knowledge-graph.md): Playbook for the knowledge graph: nodes, edges and evidence, name/external_id/uri uniqueness, keyword search and hop expansion, tenant versus public scope, and the playbook node convention.
+- [ds-message: on-demand triggers](playbooks/service/ds-message.md): How an on-demand run is triggered through ds-message: topic choice, config snapshot at publish time, payload rules, two-grant authorization, job correlation, and why publishes are not idempotent.
+- [ds-share: one-time sharing](playbooks/service/ds-share.md): Playbook for sharing a file with someone outside the platform: one-time links are not available yet, and how to share inside the tenant with file access lists instead.
+- [ds-state: state and jobs](playbooks/service/ds-state.md): Playbook for ds-state: tenant key/value records (keys, prefixes, tags, ACL, TTL, full-text search limits), read-only compute-block job records and stages, statistics, who writes jobs, and how to watch a run.
+- [ds-tools: the tool plane](playbooks/service/ds-tools.md): How the AI Commons tools work together: the path model and roots, discovery before addressing, read and write effects, allow/ask/deny rules and approvals, output budgets and overflow files, timeouts, and the error classes.
+- [ds-vault: secrets](playbooks/service/ds-vault.md): Store, reference, rotate and retire AI Commons secrets in /vault: metadata-only reads, the secret key, the @{get_secret, <key>} placeholder resolved at run time, rotation, ACL, and status-only delete.
+- [cat](playbooks/tool/cat.md): Playbook for the cat tool: reading one identified resource verbatim, UUID addressing, file metadata vs paged content vs thumbnail, vault metadata-only reads, and the non-UUID routes.
+- [export](playbooks/tool/export.md): Playbook for the export tool: saving a plot visual, a report or a table as Excel, PDF, PNG, SVG, CSV, JSON or Parquet, choosing the source, CSV options for Excel in Nordic locales, bulk exports past 100,000 rows, and collecting a running export.
+- [extract](playbooks/tool/extract.md): Playbook for the extract tool: pulling a stored document's text verbatim with no model, size limits, overflow to a text file, and routing scans to inspect.
+- [find](playbooks/tool/find.md): Playbook for the find tool: metadata filtering vocabulary, time-window syntax, the validated where escape hatch, name prefix vs substring semantics per service, and the job and IAM query patterns.
+- [frames](playbooks/tool/frames.md): Playbook for the frames tool, covering extracting stills from a stored video as image files, choosing count versus explicit timestamps, the transcribe plus frames plus inspect composition for watching a video, and managing the files it creates.
+- [generate_image](playbooks/tool/generate_image.md): Playbook for the generate_image tool, covering results stored as platform files rather than inline bytes, the generate then inspect verification loop, timeout and prompt limits, aspect ratio and seed, and container path targeting.
+- [grep](playbooks/tool/grep.md): Playbook for the grep tool: content search across the three indexed roots, root-only scoping with where filters, KG hop expansion, verifying a hit before cat, cheap wide scans, and reading an empty result correctly.
+- [info](playbooks/tool/info.md): Playbook for the info tool: cat plus the related context each resource type naturally has, what each type adds, extras_included and extras_failed, and when to reach for cat or status instead.
+- [inspect](playbooks/tool/inspect.md): Playbook for the inspect tool, covering model reads of stored images and documents, targeted questions, supported formats and limits, long-answer overflow, and treating the answer as a reading rather than ground truth.
+- [ls](playbooks/tool/ls.md): Playbook for the ls tool: browsing containers and prefixes, the name-vs-UUID convention, filter semantics per service, pagination, tombstones, and the IAM blast-radius counts.
+- [plot](playbooks/tool/plot.md): Playbook for the plot tool: turning a lakehouse statement or a held table into a stored chart or table visual, keys and measures, marks, row roles for reports, baselines and variances, formats, drill-down, and reading the result.
+- [preview](playbooks/tool/preview.md): Playbook for the preview tool: describing one lakehouse dataset before querying it, sql_ref, partition and system columns, scd2 row history, stored sizes that are not business counts, and sample rows.
+- [query](playbooks/tool/query.md): Playbook for the query tool: running read-only DuckDB SQL over lakehouse datasets, sql_ref quoting, capped vs truncated results, row-history predicates, float columns, and the engine's limits.
+- [report](playbooks/tool/report.md): Playbook for the report tool: gathering plot visuals into one report with a title, a summary and a section per visual, writing grounded text with placeholders instead of numbers, fixing refusals, and exporting the report as one PDF or workbook.
+- [rm](playbooks/tool/rm.md): Playbook for the rm tool: hard delete versus recoverable soft-delete via write, no bulk delete, what is not deletable, and IAM deletes as cascading revocations with blast-radius checks.
+- [run](playbooks/tool/run.md): Playbook for the run tool, covering firing workflows, clones and pipelines, parameters versus optional runtime payload, asynchronous job handles, and avoiding duplicate fires.
+- [schema](playbooks/tool/schema.md): Playbook for the schema tool: fetching the exact write contract before authoring a body, create vs update vs replace defaults by path, typed task, dataset and linked-service schemas, and secret and vault-reference markers.
+- [send](playbooks/tool/send.md): Playbook for the send tool, covering recipient paths, fallback over kinds, confirmation, scheduling, refusals and what a queued message means.
+- [status](playbooks/tool/status.md): Playbook for the status tool, covering the narrow polling projection for job wait loops, choosing among status, cat and info for job reads, terminal states, and finding a job you did not just fire.
+- [text_to_sql](playbooks/tool/text_to_sql.md): Playbook for the text_to_sql tool: turning a natural-language question into one validated DuckDB SELECT without running it, scoping datasets, refusals, caching, and handing the SQL to query.
+- [transcribe](playbooks/tool/transcribe.md): Playbook for the transcribe tool, covering speech-to-text over stored audio and video, inline versus stored artifact results, the synchronous duration ceiling, language tag handling, treating machine transcripts with scepticism, and cost.
+- [websearch](playbooks/tool/websearch.md): Playbook for the websearch tool, covering searching the public web or reading known URLs, checking tenant data first, query and result limits, backends and depth options, attributing external claims, and budgeting restricted-tier calls.
+- [write](playbooks/tool/write.md): Playbook for the write tool: path decides create vs update, merge vs replace semantics, the no-upsert-by-name rule, one-call file writes, vault and config credential handling, soft-delete, and IAM grants as writes to a group.
+- [verification](playbooks/verification/verification.md): How the AI Gateway verifies a finished reply: the code checks (tools, completion, grounding), the judge model and how it is chosen (X-DS-Judge, the LLM profile's judge_model_id, the deployment default, the request's model), the single retry, the x_ds_verification verdict, and where verdicts and failed calls are recorded.
+- [Workflow bindings and ports](playbooks/workflow/workflow-bindings.md): Wire data between workflow tasks with bindings - task-ref and variable sources, success and failure channels, single, list and map ports, entry keys, dependency rows, and the errors raised at bind time.
+- [Collapse workflow chains into SQL](playbooks/workflow/workflow-collapse-chains-into-sql.md): Replace a chain of join, rename, filter, cast, concat and aggregate workflow tasks with one DuckDB sql-query task - table names from binding entry, the task-to-SQL mapping, a status column for valid and invalid rows, and the float-id and empty-frame traps.
+- [Workflow column transformations](playbooks/workflow/workflow-columns.md): Pick and configure the workflow column tasks (rename, assign, derived columns, dtypes, map, series) and avoid their silent no-ops and type traps.
+- [Workflow combine transformations](playbooks/workflow/workflow-combine.md): Merge, stack, and group workflow DataFrames with the join, concat, and aggregate tasks, including their defaults that silently change row counts.
+- [Workflow context references](playbooks/workflow/workflow-context-references.md): Write workflow placeholders in task settings and variables: #/variables and #/tasks references, the /$. selector, @{...} builtins with their argument order, render timing, and @{get_secret} vault references.
+- [Workflow control activities](playbooks/workflow/workflow-control.md): Branch, gate, and pause workflows with the choice, channel guard, and sleep tasks, and predict which downstream tasks run or are skipped.
+- [Workflow input, notification and error activities](playbooks/workflow/workflow-functional.md): Turn a workflow variable into a DataFrame with the input source task, send email notifications with CSV attachments, and report failed rows without relying on collect-errors.
+- [Workflow dataset activities](playbooks/workflow/workflow-io.md): Configure workflow dataset tasks (read, create, update, upsert, delete, purge, list, rename) with batching, retry, $. row values, overrides, and failure channels.
+- [Workflow no-data guard](playbooks/workflow/workflow-no-data-guard.md): Stop a workflow branch, or take another one, when a read or filter returns no rows, using the channel guard (allow_empty, skip cascade) or a choice with a rule and a default branch.
+- [Python script workflow activity](playbooks/workflow/workflow-python.md): Configure the sandboxed Python script workflow task, its main(**kwargs) contract, settings, and DataFrame bindings.
+- [Workflow row transformations](playbooks/workflow/workflow-rows.md): Select rows and columns in workflows with the filter-values, filter-columns, query, SQL query, and extract XML value tasks, and pick the right one.
+- [Workflow run conditions](playbooks/workflow/workflow-run-conditions.md): Decide when a workflow task runs with condition (always, all-done, all-success, any-success, all-failure, any-failure), severity (critical, minor), breakpoint, choice branch selection, and failure paths.
+
+## Courses
+
+- [AI Gateway Harness](courses/ai-gateway-harness/course.json): Introduction into the Harness of Commons plattform
+- [Automate your work](courses/automate-your-work/course.json): Choose between a clone, a workflow and a prism, start it on a schedule or an event, and read the result.
+- [Build with Commons](courses/build-with-commons/course.json): Three practical patterns: connect Microsoft Copilot, build a Prism datalakehouse, and let users talk safely to governed data.
+- [Commons Business Analytics](courses/commons-business-analytics/course.json): Business Analytics
+- [Connect your tools](courses/connect-your-tools/course.json): Use Commons from Cursor and Claude over MCP: get a token, connect, verify, and know the 22 tools your own model can call.
+- [Creating courses in AI Commons](courses/creating-courses-in-ai-commons/course.json): A practical guide to planning, writing, visualizing, reviewing, and publishing clear learning experiences with Markdown and Mermaid.
+- [Data lake access with IAM and Fetch](courses/data-lake-access-with-iam/course.json): Grant, prove and review access to the data lake: IAM groups and policies, Fetch actions, and Prism partitions as the keys of row-level access.
+- [How To Build Agents](courses/how-to-build-agents/course.json): Build a working agent in Microsoft Copilot Studio, then extend it with actions and Commons tools over MCP.
+- [How to create a workflow](courses/how-to-create-a-workflow/course.json): Learn to design, build, wire, and run a workflow from tasks — with conditions, severity, retries, and monitoring.
+- [Mermaid chart atlas: every supported diagram](courses/mermaid-chart-atlas-every-supported-diagram/course.json): A visual reference to every Mermaid diagram supported in AI Commons, with practical syntax and 44 source-to-render examples.
+- [Organise team knowledge](courses/organise-team-knowledge/course.json): Organise what your team knows in the graph and files, write playbooks for how you work, and let the AI remember facts about each person.
+- [Team and access](courses/team-and-access/course.json): Invite your colleagues, put them in access groups, and grant each group only what it needs.
+- [Using AI Commons as an AI Champion](courses/using-ai-commons-as-an-ai-champion/course.json): How a non-technical AI Champion makes AI genuinely useful in their team: explaining Commons, finding what already exists, capturing tribal knowledge, authoring playbooks, answering the safety questions, and running a first pilot that sticks.
+- [Welcome to Commons](courses/welcome-to-commons/course.json): Your first hour on AI Commons: what it is, how to log in, the building blocks, and the five stages that take your team to real work.
+- [Your AI profile](courses/your-ai-profile/course.json): Set the models, tools, limits and access rules your tenant's AI works within.
+- [Your first data product](courses/your-first-data-product/course.json): Connect a source, design a governed gold dataset, build a prism, and ask your first business question of it.
+
+## News
+
+- [Charts, reports and exports from your data](news/charts-reports-exports.md) (2026-11-29): Three new tools: plot draws charts and tables from the lakehouse, report gathers them into one document, and export saves any of them as Excel, PDF, images or data files, including bulk exports.
+- [Every AI answer is checked against its tools](news/ai-gateway-reply-verification.md) (2026-11-29): AI Gateway now verifies each finished answer against what its tools returned, in code and then with a judge model each tenant can choose. A failing answer is sent back once, and the verdict is recorded.
+- [Preview: outbound messaging with ds-channels](news/ds-channels-preview.md) (2026-11-24): ds-channels is in development preview: send to members, verified channels, contacts and direct addresses over email, SMS, Slack, Teams and Google Chat, governed by two public IAM policies.
+- [Chat remembers what you ask it to](news/ai-gateway-user-facts.md) (2026-11-11): AI Gateway chat can now keep short facts you explicitly ask it to remember, and forget them on request. Facts are per user, per tenant, and context only.
+- [AI Commons expands to 14 services](news/platform-14-services.md) (2026-11-07): The platform map now covers 14 focused services, including previews of governed one-time sharing and verified outbound channels.
+- [Preview: secure one-time sharing](news/ds-share-preview.md) (2026-11-07): AI Commons is adding short-lived, one-time capability links for sharing DS File artifacts without exposing storage URLs or creator credentials.

@@ -1,0 +1,14 @@
+{
+  "name": "orders gold",
+  "status": "active",
+  "type": "ds.resource.dataset.aic-gold",
+  "linked_service_id": "<aic-aws linked service uuid>",
+  "settings": {
+    "publish_mode": "upsert",
+    "primary_key_fields": ["order_id"],
+    "ordering_field": "updated_at",
+    "delete_field": "is_deleted",
+    "history_mode": "scd2",
+    "partition_keys": []
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: commons-publish
-description: Publish content to Commons. Playbooks (ds-file plus KG node), courses (BFF /api/web-api/courses) and books (ds-file book/ prefix), privately or public via safe aic content plan/apply. Use when writing, uploading, updating or making public a playbook, course or book.
+description: Publish content to Commons. Playbooks (ds-file plus KG node), courses (BFF /api/web-api/courses), books (ds-file book/ prefix), public site pages (content/site, replacing the Site CMS) and legal policy versions (content/policies), privately or public via safe aic content plan/apply. Use when writing, uploading, updating or making public a playbook, course, book, public site page, or terms, privacy or cookie policy.
 ---
 
 # Publish to Commons
@@ -30,6 +30,33 @@ Update with `PUT {app}/api/web-api/courses/{public_|tenant_}<slug>`; stored at `
 ## Book
 
 One file per chapter: `book/<book>/<NN>-<chapter>.md`, tags `kind=book`, `book=<book>`.
+
+## Public site pages
+
+The public site source is `content/site/` in the staff control repository; it
+replaces the whole site on publication, so never edit pages in the CMS editor.
+Read `docs/content/SITE.md` there first. A page is a directory named after its
+default-locale slug, nested like the site menu, with `page.yaml` and one
+`<locale>.html` per translation.
+
+1. `aic content new-site-page home/about --title "About"` creates a hidden page;
+   `aic content new-site-image FILE` adds an image and prints its `<img>` tag.
+2. Write safe HTML (headings, sections, lists, tables, links, `details`, site
+   images, and the contact-form block; no scripts, forms, embeds, or inline
+   styles); put styles in `styles.css` under `.site-page`. Set `visible: true`.
+3. Run `aic content validate` until it passes.
+4. A person with a staff account plans with
+   `aic content plan --kind site --issuer public --env dev`, reviews, and applies.
+
+## Legal policies
+
+Terms of use, privacy policy and cookie policy are versioned Markdown in
+`content/policies/<type>/<version>/` (`policy.yaml` plus `<locale>.md`); read
+`docs/content/POLICIES.md` first. Published text never changes: create a new
+version with `aic content new-policy-version TYPE VERSION --effective-from DATE`,
+edit it, run `aic content validate`, and leave `published: false` until the
+owner approves. A person with a staff account plans with
+`aic content plan --kind policies --issuer public --env dev` and applies.
 
 ## Public
 

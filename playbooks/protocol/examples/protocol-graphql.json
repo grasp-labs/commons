@@ -1,20 +1,34 @@
 {
+  "note": "Hosts and ids are placeholders. A GraphQL dataset binds an HTTP linked service by `linked_service_id`. ds-config requires both `serializer` and `deserializer` on this type; `json` matches the class defaults. Field names match ds-protocol-graphql-py-lib 0.1.0-alpha.1.",
+  "linked_services": [
+    {
+      "name": "graphql-country",
+      "type": "ds.resource.linked-service.http",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "https://graphql.country/",
+        "auth_type": "NoAuth"
+      }
+    },
+    {
+      "name": "graphqlzero",
+      "type": "ds.resource.linked-service.http",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "https://graphqlzero.almansi.me/",
+        "auth_type": "NoAuth"
+      }
+    }
+  ],
   "datasets": [
     {
-      "id": "<uuid>",
+      "name": "countries-by-region",
       "type": "ds.resource.dataset.graphql",
       "version": "1.0.0",
-      "name": "countries-by-region",
-      "linked_service": {
-        "id": "<uuid>",
-        "type": "ds.resource.linked-service.http",
-        "version": "1.0.0",
-        "name": "graphql-country",
-        "settings": {
-          "host": "https://graphql.country/",
-          "auth_type": "NoAuth"
-        }
-      },
+      "status": "active",
+      "linked_service_id": "<linked_service_uuid>",
       "settings": {
         "url": "https://graphql.country/graphql",
         "read": {
@@ -24,23 +38,16 @@
           },
           "operation_name": "GetCountriesByRegion"
         }
-      }
+      },
+      "serializer": {"format": "json", "kwargs": {}},
+      "deserializer": {"format": "json", "kwargs": {}}
     },
     {
-      "id": "<uuid>",
+      "name": "posts-write",
       "type": "ds.resource.dataset.graphql",
       "version": "1.0.0",
-      "name": "posts-write",
-      "linked_service": {
-        "id": "<uuid>",
-        "type": "ds.resource.linked-service.http",
-        "version": "1.0.0",
-        "name": "graphqlzero",
-        "settings": {
-          "host": "https://graphqlzero.almansi.me/",
-          "auth_type": "NoAuth"
-        }
-      },
+      "status": "active",
+      "linked_service_id": "<linked_service_uuid>",
       "settings": {
         "url": "https://graphqlzero.almansi.me/api",
         "create": {
@@ -55,7 +62,9 @@
           ],
           "operation_name": "DeletePost"
         }
-      }
+      },
+      "serializer": {"format": "json", "kwargs": {}},
+      "deserializer": {"format": "json", "kwargs": {}}
     }
   ]
 }

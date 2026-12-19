@@ -71,6 +71,14 @@ straight from a hit to the transcript. A hit's `token`, passed to
 transcript. Clients that send no session id get a fresh id per request,
 so their hits do not join to a transcript.
 
+## Compaction
+
+Clients resend the whole history; near the window the gateway stubs old
+tool results, then summarises old turns, for the model only.
+`X-DS-Compaction: auto | off | now` overrides the profile's
+`context_compaction`; `X-DS-Compaction-Focus` says what a `now` summary
+keeps, `X-DS-Compaction-Model` who writes it. Needs a stable `X-Session-ID`.
+
 ## Pitfalls
 
 - Keys start with `/`. Path-form prefixes such as `ls /state/chat/<user>/`

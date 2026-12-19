@@ -7,6 +7,7 @@ description: Build, run and debug Commons workflows. Workflow settings, task typ
 
 A workflow is a DAG of tasks (read, transform, write, branch, notify, Python) for operational jobs.
 For governed bronze/silver/gold tables use a pipeline (`commons-datalake`).
+For plain source→target dataset sync use a clone (`commons-clone`).
 Config `https://grasp-daas.com/api/config[-dev]/v3`; tools under `/config/workflows`.
 
 ## Anatomy

@@ -5,73 +5,62 @@ domain: block
 description: Configure, run and query a Prism pipeline that lands one source dataset through bronze, silver and gold layers, with snapshot or incremental loads and upsert or replace publishing.
 when_to_use: Use when a source must become a governed, queryable gold dataset with history or keyed merges, or when debugging a pipeline job, a stage failure, or a checkpoint that skipped or repeated rows.
 prefer_skills: []
-related_tools: [write, run, status, info, ls, cat, query, preview, schema]
+related_tools: [write, run, status, ls, cat, query, preview]
 examples: [playbook/block/examples/pipeline.json]
 ---
 # Pipeline compute block
 
-A pipeline moves one source dataset through three job stages: **bronze** reads the source into raw parquet, **silver** runs one SQL `SELECT` over it, **gold** merges the result into a curated, queryable gold dataset. Use a workflow for multi-source logic, a clone for a plain copy.
+A pipeline moves one source dataset through three job stages: **bronze** reads the source into raw parquet, **silver** runs one SQL `SELECT` over it, **gold** merges the result into a curated, queryable gold dataset. Use a workflow for multi-source logic, a clone for a plain copy (`compute-choose-job`).
 
-## Config
+## Record
 
-`write /config/pipelines` (full example: `playbook/block/examples/pipeline.json`) with `name`, `status`, `owner_id` (the gold partition this pipeline writes), `bronze_id` (source dataset), `gold_id` (a `ds.resource.dataset.aic-gold` dataset), `snapshot_profile_id` and `incremental_profile_id` (`/config/runtime-profiles`), `transform`, `settings`, optional `vpn_connection_id`.
+Write the record with `write /config/pipelines`. Full example: `playbook/block/examples/pipeline.json`.
 
-`settings`:
+|Field|Rule|
+|---|---|
+|`name`, `status`|Required|
+|`owner_id`|The owner whose gold partition this pipeline writes|
+|`bronze_id`|The source dataset|
+|`gold_id`|A `ds.resource.dataset.aic-gold` dataset. Its `settings` hold key, history, ordering, delete and publish rules|
+|`snapshot_profile_id`, `incremental_profile_id`|Runtime profiles; the run's load mode picks one|
+|`transform`|`sql_query` and `non_null_columns`|
+|`settings`|`strategy_policy.defaults.load_mode`: `snapshot` or `incremental` (default). `artifact_policy`: bronze and silver retention. Optional `notify` `{email, on_failure, on_success}`; at least one flag must be true|
+|`vpn_connection_id`|Optional|
 
-- `strategy_policy.defaults.load_mode`: `snapshot` or `incremental` (default `incremental`).
-- `artifact_policy.bronze_retention_days` and `silver_retention_days`: one of `7d`, `14d`, `30d`, `90d`, `180d` (default), `365d`, then yearly steps up to `3285d`.
-- Optional `notify` `{email, on_failure, on_success}`. At least one flag must be true.
+## Steps
 
-`transform`:
+1. Create what the record points at: the source and gold datasets (`write /config/datasets`), the owner (`write /config/owners`) and two runtime profiles (`write /config/runtime-profiles`).
+2. `write /config/pipelines`.
+3. Start it: `run /config/pipelines/<uuid>`, optionally with a `payload`. For a schedule, `write /config/schedules`, then `write /config/maps/pipeline-schedules`. For a webhook, `write /config/maps/pipeline-events`.
+4. Follow the job: `status /state/jobs/<job-uuid>`; `ls /state/jobs/<job-uuid>/stages` and `cat` one stage for its result.
+5. Read the data: `query` and `preview` on `/datasets/gold/<gold-dataset-uuid>` (in SQL: `gold."<uuid>"`) and on one run's `/datasets/<bronze|silver>/<pipeline-uuid>/<job-uuid>`.
 
-- `sql_query`: one `SELECT ... FROM bronze [AS b] [WHERE ...]`, run on DuckDB. No `WITH`, `UNION`, `DISTINCT`, `GROUP BY`, `HAVING`, windows, `ORDER BY`, `LIMIT`. Every expression needs `AS`; output names are unique; `_valid_from`/`_valid_to` are reserved.
-- `non_null_columns`: required output columns; a null in any fails the run.
+## Rules
 
-Gold dataset `settings` (the gold stage reads these):
+- Silver is one `SELECT ... FROM bronze [AS b] [WHERE ...]` on DuckDB: no joins, aggregates, `DISTINCT`, `ORDER BY` or `LIMIT`. Every expression except a bare column needs `AS`. A null in a `non_null_columns` output fails the run.
+- The gold dataset needs `primary_key_fields` and `history_mode` (`scd2` or `none`). Under `upsert`, a run that changes key, history, columns or types is rejected.
+- `snapshot` reads the full source. `incremental` resumes from the stored checkpoint and needs a provider that supports checkpoints. Bronze saves the checkpoint after every successful read, snapshot and empty reads included.
+- `upsert` merges by primary key. `replace` rebuilds this owner's data from the run's rows; with `incremental` it drops every row outside the window.
+- A run payload is `{"strategy_policy": {"load_mode": "...", "publish_mode": "..."}}` and must carry both keys. Schedule and event mappings store the same object in `settings`.
+- One job runs per pipeline; later fires queue. A stage that fails while running fails the job. If bronze or silver produces no rows, the job completes and gold is untouched.
 
-| Key | Rule |
-| --- | --- |
-| `primary_key_fields` | Required; must not overlap `partition_keys` |
-| `history_mode` | Required: `scd2` (adds `_valid_from`/`_valid_to`) or `none` |
-| `ordering_field` | Optional. A row whose value is not newer than the stored row is ignored. Without it, rows whose content is unchanged are ignored |
-| `delete_field` | Optional boolean column; true deletes the key |
-| `partition_keys` | Optional |
-| `publish_mode` | `upsert` (default) or `replace` |
+## Playbooks
 
-## Strategies
-
-- `snapshot` reads the full source and ignores the stored checkpoint.
-- `incremental` resumes from the stored checkpoint. It requires a provider that supports checkpoints, otherwise bronze fails with a validation error. The first incremental run has no checkpoint and reads everything.
-- The checkpoint is kept per pipeline and source dataset version. Bronze saves it after every successful read, including snapshot and empty reads, so a snapshot run moves the next incremental window. A failed read does not save it; a new dataset version starts empty.
-- `upsert` merges by primary key and keeps rows it does not touch.
-- `replace` rebuilds this `owner_id`'s data from the run's rows and leaves other owners alone. Pairing `replace` with `incremental` drops every row outside the window.
-- The load mode also picks the runtime profile.
-
-## Run and triggers
-
-- `run /config/pipelines/<uuid>` with `payload` `{"strategy_policy": {"load_mode": "...", "publish_mode": "..."}}`; each key overrides the config. Unset `load_mode` falls back to `snapshot`; unset `publish_mode` to the gold dataset's, then `upsert`.
-- `/config/maps/pipeline-schedules` `{pipeline_id, schedule_id, settings}` and `/config/maps/pipeline-events` `{pipeline_id, event_id, settings}` require `settings.strategy_policy` with both modes; it becomes the run payload. Only `active` pipelines and schedules fire; cron is UTC.
-- One job runs per pipeline; later fires queue.
-- A stage is retried only when dispatching it fails with a transient error. A stage that fails while running fails the whole job.
-- If bronze or silver produces no rows, the job completes and gold is untouched.
-
-## Status
-
-`status /state/jobs/<id>` for the job; `ls /state/jobs/<id>/stages` for each stage's result and artifact stats. The gold result reports `rows_inserted`, `rows_updated`, `rows_closed`, `rows_noop`.
-
-## Query results
-
-- Gold: `/datasets/gold/<gold-dataset-uuid>`. In SQL, write it as `gold."<uuid>"`.
-- One run's bronze or silver output: `/datasets/<bronze|silver>/<pipeline-uuid>/<job-uuid>`. It is kept for the retention period.
-- Gold adds the system columns `_uid`, `_tenant_id` and `_system_time`. In `scd2`, current rows have `_valid_to IS NULL`.
+- `pipeline-stages`: what each stage does, job and stage status, lifetimes
+- `pipeline-silver-sql`: accepted and rejected SQL
+- `pipeline-gold-contract`: gold dataset settings, merge rules, SCD2, contract changes
+- `pipeline-load-and-publish`: modes, per-run override, checkpoint
+- `pipeline-owner-retention`: owners, partitions, retention, deleting a pipeline
+- `pipeline-triggers`: manual, schedule and webhook starts, queueing
+- `compute-runtime`: runtime profiles. `provider-aic`: the gold dataset type
 
 ## Pitfalls
 
-| Symptom | Cause |
-| --- | --- |
-| Incremental run repeats rows | The previous read failed, so the checkpoint was not saved |
-| Incremental run misses rows | A snapshot run moved the checkpoint, or the window logic belongs to the source |
-| `non_null_columns absent from query result` | Name the output column, not the bronze column |
-| Gold rows disappeared | `replace` was used with `incremental` |
-| Rows never updated | `ordering_field` not increasing at source |
-| Bronze fails on `runtime_policy` | The runtime profile shape is not accepted; escalate |
+|Symptom|Cause|
+|---|---|
+|Incremental run repeats rows|The previous read failed, so the checkpoint was not saved|
+|Incremental run misses rows|A snapshot run moved the checkpoint, or a run failed after bronze had saved it|
+|`non_null_columns absent from query result`|Name the output column, not the bronze column|
+|Gold rows disappeared|`replace` was used with `incremental`|
+|Rows never updated|`ordering_field` not increasing at source|
+|Bronze fails on `runtime_policy`|The runtime profile shape is not accepted; escalate|

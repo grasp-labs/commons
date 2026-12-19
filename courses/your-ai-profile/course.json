@@ -1,0 +1,14 @@
+{
+  "name": "Your AI profile",
+  "slug": "your-ai-profile",
+  "description": "Set the models, tools, limits and access rules your tenant's AI works within.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-models-and-tools.md",
+    "03-limits.md",
+    "04-protection.md",
+    "05-connect-more-tools.md"
+  ],
+  "cover": "assets/cover.png"
+}

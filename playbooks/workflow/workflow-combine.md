@@ -13,7 +13,7 @@ examples: [playbook/workflow/examples/workflow-combine.json]
 
 Version `1.0.0`, type prefix `ds.workflow.task.operational.transformation.`,
 one DataFrame out on the success channel. Any exception fails the task with
-its message. Bindings and edges work as in the `workflow-python` playbook.
+its message. Bindings and dependency rows: `workflow-bindings`.
 
 | Task | `type` suffix | Input ports |
 | --- | --- | --- |
@@ -43,7 +43,7 @@ Settings and bindings for all three: `playbook/workflow/examples/workflow-combin
   Align them with `dtypes` first (see `workflow-columns`).
 - A frame with no columns (for example an empty read) fails: `Both
   DataFrames must have at least one column to perform a merge.` Guard empty
-  reads with a channel guard (see `workflow-control`).
+  reads with a channel guard (see `workflow-no-data-guard`).
 - Duplicate keys multiply rows; set `validate` to fail loudly instead.
 
 ## concat
@@ -55,9 +55,10 @@ accepted but has no effect; the index is always rebuilt.
   null.
 - `drop_duplicates` defaults to true and removes identical rows across all
   inputs. Set it to false when repeated rows are real data.
-- Every bound value must be a DataFrame. A producer that was skipped or has no
-  content on the bound channel yields `null` and fails the task (`Input must
-  be a list of pandas DataFrame instances`).
+- Every bound value must be a DataFrame. A bound channel without content, or
+  a channel guard that skipped itself, yields `null` and fails the task
+  (`Input must be a list of pandas DataFrame instances`). A producer the
+  scheduler skipped fails it with `Producer task run info not found`.
 - Dataset write tasks always put a DataFrame on their success channel, even
   when every batch failed, so they are safe to stack. To collect failed rows,
   bind each writer's `channel: failure` with `condition: all-done` on the
@@ -87,5 +88,6 @@ Settings: `by` (column name or list), `func`, `round` (2), `filter`, `keep`
 | More rows after join | Duplicate keys on one side |
 | `You are trying to merge on int64 and object columns` | Key dtypes differ |
 | `Input must be a list of pandas DataFrame instances` | A bound channel had no content |
+| `Producer task run info not found` | A bound producer stored no run, or is not an ancestor |
 | `'filter' aggregation requires a single group-by column.` | `filter` set on aggregate |
 | Amounts lose decimals | `round` default 2 |

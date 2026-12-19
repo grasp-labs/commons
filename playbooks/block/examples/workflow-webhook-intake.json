@@ -1,0 +1,406 @@
+{
+  "note": "Webhook intake: the webshop posts orders, the workflow turns the body into rows, cleans them with registry tasks and routes them by sales channel. Write order: datasets, workflow, tasks under /config/workflows/<workflow-uuid>/tasks (branch tasks before the choice, which needs their ids), one dependency row per edge, then the event and its map (event). The webshop calls POST /api/ingress/v1/standard-webhooks/<event-uuid>/ with Standard Webhooks headers. The same webhook-id is remembered for 10 minutes; a new id still runs, so the online branch upserts on order_key. retry.max_attempts is 0 because a retried job runs without the payload and would fail in Parse orders. Ids are placeholders for values returned by earlier writes.",
+  "sample_payload": {
+    "source": "webshop",
+    "orders": [
+      {"OrderNo": "SO-1001", "Channel": "web", "Amt": "1250.00", "Customer": {"Id": 4711}},
+      {"OrderNo": "SO-1002", "Channel": "pos", "Amt": "89.50", "Customer": {"Id": 4712}},
+      {"OrderNo": "SO-1002", "Channel": "pos", "Amt": "89.50", "Customer": {"Id": 4712}}
+    ]
+  },
+  "datasets": {
+    "<orders-table-dataset-uuid>": {
+      "name": "sales orders",
+      "type": "ds.resource.dataset.postgresql",
+      "status": "active",
+      "linked_service_id": "<warehouse-linked-service-uuid>",
+      "settings": {
+        "schema": "sales",
+        "table": "orders",
+        "upsert": {"identity_columns": ["order_key"]}
+      }
+    },
+    "<store-orders-dataset-uuid>": {
+      "name": "store order api",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<store-linked-service-uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://store.example.com/v1/orders",
+        "headers": {"Idempotency-Key": "$.row_hash"},
+        "json": {"orderNo": "$.order_no", "customerId": "$.customer_id", "gross": "$.gross"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    }
+  },
+  "workflow": {
+    "name": "Order intake",
+    "description": "Receives webshop orders by webhook and routes them by sales channel",
+    "status": "active",
+    "metadata": {},
+    "tags": {},
+    "settings": {
+      "timeout": 300,
+      "notify": {"on_success": false, "on_failure": false, "email": []},
+      "compute_engine": "pandas",
+      "executor": "lambda",
+      "network": {"mode": "public"},
+      "variables": {"vat_factor": 1.25},
+      "retry": {"max_attempts": 0, "backoff_seconds": 0},
+      "max_concurrent_jobs": 5
+    }
+  },
+  "tasks": [
+    {
+      "name": "Parse orders",
+      "version": "1.0.0",
+      "description": "The webhook body is the payload variable. record_path picks the orders array, meta repeats source on every row, and nested Customer.Id becomes the column Customer.Id",
+      "status": "active",
+      "type": "ds.workflow.task.functional.input.source",
+      "settings": {
+        "format": "semi-structured-json",
+        "kwargs": {"record_path": ["orders"], "meta": ["source"]},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "variable", "name": "payload"},
+          "target": {"kind": "port", "port": "payload"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Rename columns",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.rename",
+      "settings": {
+        "columns": {"OrderNo": "order_no", "Channel": "channel", "Amt": "amount", "Customer.Id": "customer_id"},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<parse-orders-task-uuid>", "name": "Parse orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Set types",
+      "version": "1.0.0",
+      "description": "Amounts arrive as text; ids are kept as text so 4711 never turns into 4711.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.dtypes",
+      "settings": {
+        "mapping": {"amount": "float64", "customer_id": "string"},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<rename-columns-task-uuid>", "name": "Rename columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Derive columns",
+      "version": "1.0.0",
+      "description": "Operations run in order. hash comes first so it covers only the source columns and is the same for a repeated delivery; the run stamps added after it would change it. A function value is one constant for all rows",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.derived-columns",
+      "settings": {
+        "operations": [
+          {"type": "hash", "column": "row_hash"},
+          {"type": "join", "column": "order_key", "on": ["source", "order_no"], "sep": ":"},
+          {"type": "function", "column": "vat_factor", "func": "#/variables/vat_factor"},
+          {"type": "eval", "column": "gross", "expression": "amount * vat_factor"},
+          {"type": "function", "column": "run_id", "func": "#/variables/run_id"},
+          {"type": "function", "column": "received_at", "func": "@{get_iso_timestamp_now, Europe/Oslo}"}
+        ],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<set-types-task-uuid>", "name": "Set types"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Map channel",
+      "version": "1.0.0",
+      "description": "Values outside the mapping become other",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.map",
+      "settings": {
+        "column": "channel",
+        "mapping": {"web": "online", "app": "online", "pos": "store"},
+        "default_value": "other",
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<derive-columns-task-uuid>", "name": "Derive columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Drop repeats",
+      "version": "1.0.0",
+      "description": "One row per order_key: the upsert rejects two input rows with the same identity",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.filter-values",
+      "settings": {
+        "filters": [
+          {"column": "order_no", "drop_none": true, "drop_empty": true},
+          {"column": "order_key", "drop_duplicates": true}
+        ],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<map-channel-task-uuid>", "name": "Map channel"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Keep order columns",
+      "version": "1.0.0",
+      "description": "The upsert writes every column of its input, so the frame is cut to the table's columns here",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.filter-columns",
+      "settings": {
+        "columns": ["order_key", "order_no", "source", "channel", "customer_id", "amount", "gross", "row_hash", "run_id", "received_at"],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<drop-repeats-task-uuid>", "name": "Drop repeats"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Online rows",
+      "version": "1.0.0",
+      "description": "Branch head. The choice only decides whether this task runs; it gets all rows from its own binding and selects its share",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.query",
+      "settings": {"expr": "channel == 'online'", "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<keep-columns-task-uuid>", "name": "Keep order columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Upsert online orders",
+      "version": "1.0.0",
+      "description": "batch_size is set because upsert defaults to one row per call. A repeated delivery updates the same rows",
+      "status": "active",
+      "type": "ds.workflow.task.io.upsert.dataset",
+      "dataset_id": "<orders-table-dataset-uuid>",
+      "settings": {
+        "batch_size": 500,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": false,
+        "overrides": {},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<online-rows-task-uuid>", "name": "Online rows"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Store rows",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.operational.transformation.query",
+      "settings": {"expr": "channel == 'store'", "timeout": null, "variables": {}},
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<keep-columns-task-uuid>", "name": "Keep order columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Post store orders",
+      "version": "1.0.0",
+      "description": "One POST per row. The $. values sit in the dataset settings (body and Idempotency-Key header) and are filled from the row, so the task needs no overrides",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<store-orders-dataset-uuid>",
+      "settings": {
+        "batch_size": 1,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<store-rows-task-uuid>", "name": "Store rows"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail unrouted orders",
+      "version": "1.0.0",
+      "description": "Default branch: runs only when no rule matched, so when no row is online or store",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Order intake: no known sales channel",
+        "content": "@{str_join, 'No order in this delivery had a known sales channel. Run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["sales-ops@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<keep-columns-task-uuid>", "name": "Keep order columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "orders"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Route by channel",
+      "version": "1.0.0",
+      "description": "The expression returns the set of channels in the delivery. Every rule whose value is in the set is selected, so a mixed delivery runs both branches; the default runs when none matched. An unselected branch is skipped, and so is everything behind it",
+      "status": "active",
+      "type": "ds.workflow.task.control.condition.choice",
+      "settings": {
+        "expression": "set({{orders}}['channel'])",
+        "choices": [
+          {"type": "rule", "value": "online", "downstream": {"id": "<online-rows-task-uuid>", "name": "Online rows"}},
+          {"type": "rule", "value": "store", "downstream": {"id": "<store-rows-task-uuid>", "name": "Store rows"}},
+          {"type": "default", "downstream": {"id": "<mail-unrouted-task-uuid>", "name": "Mail unrouted orders"}}
+        ],
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<keep-columns-task-uuid>", "name": "Keep order columns"}, "channel": "success"},
+          "target": {"kind": "port", "port": "inputs", "entry": "orders"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail bad payload",
+      "version": "1.0.0",
+      "description": "Its only upstream is Parse orders, so any-failure means that task failed and the error arm of its result exists",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Order intake: payload rejected",
+        "content": "#/tasks/<parse-orders-task-uuid>/result/$.error.message",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": false,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<rename-columns-task-uuid>", "dependency_id": "<parse-orders-task-uuid>"},
+    {"workflow_task_id": "<set-types-task-uuid>", "dependency_id": "<rename-columns-task-uuid>"},
+    {"workflow_task_id": "<derive-columns-task-uuid>", "dependency_id": "<set-types-task-uuid>"},
+    {"workflow_task_id": "<map-channel-task-uuid>", "dependency_id": "<derive-columns-task-uuid>"},
+    {"workflow_task_id": "<drop-repeats-task-uuid>", "dependency_id": "<map-channel-task-uuid>"},
+    {"workflow_task_id": "<keep-columns-task-uuid>", "dependency_id": "<drop-repeats-task-uuid>"},
+    {"workflow_task_id": "<route-task-uuid>", "dependency_id": "<keep-columns-task-uuid>"},
+    {"workflow_task_id": "<online-rows-task-uuid>", "dependency_id": "<route-task-uuid>"},
+    {"workflow_task_id": "<store-rows-task-uuid>", "dependency_id": "<route-task-uuid>"},
+    {"workflow_task_id": "<mail-unrouted-task-uuid>", "dependency_id": "<route-task-uuid>"},
+    {"workflow_task_id": "<upsert-online-task-uuid>", "dependency_id": "<online-rows-task-uuid>"},
+    {"workflow_task_id": "<post-store-task-uuid>", "dependency_id": "<store-rows-task-uuid>"},
+    {"workflow_task_id": "<mail-bad-payload-task-uuid>", "dependency_id": "<parse-orders-task-uuid>"}
+  ],
+  "event": {
+    "name": "Webshop orders",
+    "description": "Order deliveries from the webshop",
+    "type": "webhook",
+    "status": "active",
+    "settings": {
+      "format": "json",
+      "scheme": "standard_webhooks",
+      "validate_payload": false,
+      "keys": [
+        {"vault_ref": "/ds/vault/<store>/<tenant_id>/<secret_id>/prod"}
+      ]
+    }
+  },
+  "workflow_event": {"event_id": "<event-uuid>", "workflow_id": "<workflow-uuid>"}
+}

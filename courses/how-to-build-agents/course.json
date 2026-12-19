@@ -9,5 +9,6 @@
     "03-choosing-a-platform.md",
     "04-build-a-basic-agent-in-copilot-studio.md",
     "05-extend-your-agent-with-actions-and-mcp.md"
-  ]
+  ],
+  "cover": "assets/cover.png"
 }

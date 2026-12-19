@@ -9,9 +9,9 @@ through AI agents that use governed tools.
 
 **The platform in one line**
 
-| 1 | 11 | 3 | 20 |
+| 1 | 14 | 4 | 20 |
 |---|---|---|---|
-| IdP | APIs | compute blocks | tools |
+| IdP | services | compute blocks | tools |
 
 By the end of this course you will know how to log in, what the pieces are,
-and where to go to build things.
+and the five steps that take your team from first login to real work.

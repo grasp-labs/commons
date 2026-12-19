@@ -12,7 +12,7 @@ Configuration is the tenant's declarative control plane, at `/config/<type>[/<uu
 
 - **Data and compute:** `linked-services`, `datasets`, `workflows` (tasks at `/config/workflows/<uuid>/tasks`), `schedules`, `events`, `schemas`, `clones`, `pipelines`, `runtime-profiles`, `vpn-connections`, `owners`.
 - **Wiring:** `maps/<type>` join rows: `workflow-schedules`, `workflow-events`, `workflow-task-dependencies`, `clone-schedules`, `clone-events`, `pipeline-schedules`, `pipeline-events`, `pipeline-owners`.
-- **AI:** `llm/<type>`: `profiles` (plus a read-only `/resolved` view), `models`, `providers`, `tools`, `skills`, `mcp-servers`, `mounts`, `policy-tiers`, `rate-limit-tiers`, `catalogue`.
+- **AI:** `llm/<type>`: `profiles` (plus a read-only `/resolved` view), `models`, `providers`, `tools`, `skills`, `mcp-servers`, `mounts`, `rate-limit-tiers`, `catalogue`.
 - **Money:** `billing/<type>`. Writes there pause for asynchronous sign-off (see the `write` playbook).
 
 ## Reference graph
@@ -70,6 +70,6 @@ Treat a 500 on such an `rm` as "still referenced", not as an outage. Deleting a 
 Never put plaintext credentials in config. There are two forms, and they are not interchangeable:
 
 - **Placeholder** in linked-service and dataset string settings: `@{get_secret, <key>}`, substituted at run time. Schema-marked credential fields require this form.
-- **Bare key** in event `settings.vault_ref` (required unless the provider is `oauth`) and MCP server `credential_ref`.
+- **Bare key** where the field is a vault key: event `settings.keys[].vault_ref` (Standard Webhooks and HTTP message signatures), a legacy event's `settings.vault_ref`, and MCP server `credential_ref`. See `event`.
 
-`<key>` is the secret's `key` field, not its name. See the `ds-vault` playbook. Config does not check that a key resolves; a wrong one fails only when the work runs, which you start with `run`.
+`<key>` is the secret's `key` field, not its name. See the `ds-vault` playbook. Config checks that an event key is shaped like a ds-vault key of your tenant. It does not read the secret; a missing one fails when the work runs.

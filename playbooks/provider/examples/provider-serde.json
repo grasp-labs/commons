@@ -1,0 +1,55 @@
+{
+  "note": "`serializer` and `deserializer` blocks for dataset records, plus two full `write /config/datasets` bodies that carry them. Names, ids and paths are placeholders. `kwargs` are passed to the pandas call named in each note (ds-resource-plugin-py-lib 0.1.2). The API accepts the formats csv, json, parquet, xml, semi-structured-json and binary.",
+  "blocks": {
+    "csv": {
+      "note": "to_csv / read_csv. `index: false` keeps the frame index out of the file. `float_format` defaults to %.2f when not given.",
+      "serializer": {"format": "csv", "kwargs": {"index": false, "sep": ";"}},
+      "deserializer": {"format": "csv", "kwargs": {"sep": ";"}}
+    },
+    "json_records": {
+      "note": "to_json / read_json. Without `orient` to_json writes column-oriented JSON.",
+      "serializer": {"format": "json", "kwargs": {"orient": "records"}},
+      "deserializer": {"format": "json", "kwargs": {"orient": "records"}}
+    },
+    "semi_structured_json": {
+      "note": "Deserializer: json.loads then json_normalize. `record_path` names the repeating element, as a key or a list of keys. Without it one object becomes one row.",
+      "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": ["data", "orders"]}}
+    },
+    "parquet": {
+      "note": "to_parquet / read_parquet.",
+      "serializer": {"format": "parquet", "kwargs": {}},
+      "deserializer": {"format": "parquet", "kwargs": {}}
+    },
+    "xml": {
+      "note": "to_xml / read_xml.",
+      "serializer": {"format": "xml", "kwargs": {"index": false}},
+      "deserializer": {"format": "xml", "kwargs": {}}
+    },
+    "binary": {
+      "note": "Serializer writes one cell as bytes: `column` (default binary) and `row` (default 0). Deserializer returns a one-row frame with the payload in `column`. A text cell or payload needs `encoding`.",
+      "serializer": {"format": "binary", "kwargs": {"column": "content", "row": 0}},
+      "deserializer": {"format": "binary", "kwargs": {"column": "content"}}
+    }
+  },
+  "datasets": [
+    {
+      "name": "example-sftp-csv",
+      "type": "ds.resource.dataset.sftp",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"folder_path": "/inbound", "file_name": "orders_*.csv"},
+      "serializer": {"format": "csv", "kwargs": {"index": false, "sep": ";"}},
+      "deserializer": {"format": "csv", "kwargs": {"sep": ";"}}
+    },
+    {
+      "name": "example-http-nested-json",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {"method": "GET", "url": "https://api.example.com/v1/orders"},
+      "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": ["data", "orders"]}}
+    }
+  ]
+}

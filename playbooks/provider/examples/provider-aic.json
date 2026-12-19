@@ -1,0 +1,58 @@
+{
+  "note": "Ids and vault keys are placeholders. Write each dataset to /config/datasets. The gold dataset points at the tenant's provisioned aic-aws linked service; the file dataset at the tenant's provisioned HTTP linked service; the cart dataset at an aws linked service (see provider-aws).",
+  "datasets": [
+    {
+      "name": "customers gold",
+      "status": "active",
+      "type": "ds.resource.dataset.aic-gold",
+      "linked_service_id": "<aic-aws linked service uuid>",
+      "settings": {
+        "primary_key_fields": ["customer_id"],
+        "history_mode": "scd2",
+        "publish_mode": "upsert",
+        "ordering_field": "modified_at",
+        "delete_field": "is_deleted",
+        "partition_keys": ["source"]
+      }
+    },
+    {
+      "name": "account balances gold",
+      "status": "active",
+      "type": "ds.resource.dataset.aic-gold",
+      "linked_service_id": "<aic-aws linked service uuid>",
+      "settings": {
+        "primary_key_fields": ["source_id"],
+        "history_mode": "none",
+        "publish_mode": "replace",
+        "partition_keys": []
+      }
+    },
+    {
+      "name": "product cart read",
+      "status": "active",
+      "type": "ds.resource.dataset.grasp-cart",
+      "linked_service_id": "<aws linked service uuid>",
+      "settings": {
+        "owner_id": "<owner uuid>",
+        "product_group_name": "<product group>",
+        "product_name": "<product>",
+        "version": "1.0",
+        "include_history": false
+      }
+    },
+    {
+      "name": "reports file read",
+      "status": "active",
+      "type": "ds.resource.dataset.grasp-file",
+      "linked_service_id": "<http linked service uuid>",
+      "settings": {
+        "read": {
+          "file_path": "reports/2026/summary.csv",
+          "status": "active",
+          "limit": 1,
+          "download_file": true
+        }
+      }
+    }
+  ]
+}

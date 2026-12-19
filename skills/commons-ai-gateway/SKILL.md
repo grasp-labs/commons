@@ -1,6 +1,6 @@
 ---
 name: commons-ai-gateway
-description: ds-ai-gateway, the Commons AI control plane. OpenAI and Anthropic compatible model endpoints on Bedrock, the MCP server, tenant LLM profiles, tool grants, approvals, guardrails, external MCP servers, platform skills and playbooks. Use when calling models through Commons, configuring AI policy, connecting MCP clients or registering MCP servers.
+description: ds-ai-gateway, the Commons AI control plane. OpenAI and Anthropic compatible model endpoints on Bedrock and Vertex, the MCP server, tenant LLM profiles, tool grants, approvals, guardrails, external MCP servers, platform skills and playbooks. Use when calling models through Commons, configuring AI policy, connecting MCP clients or registering MCP servers.
 ---
 
 # ds-ai-gateway
@@ -16,7 +16,7 @@ tenant policy → quota → audit → usage. Bearer JWT only (`x-api-key` is rej
 | `POST /anthropic/v1/messages` | Anthropic-compatible; SDK `base_url` = `…/v1/anthropic` |
 | `POST /mcp` | MCP server (Streamable HTTP, stateless; `initialize`, `tools/list`, `tools/call`) |
 
-Models run on Bedrock; the requested `model` must be in the tenant's `allowed_models`.
+Models run on AWS Bedrock or, for Gemini, Google Vertex in the EU; the requested `model` must be in the tenant's `allowed_models`.
 
 ## Claude through the gateway
 
@@ -33,17 +33,21 @@ External image URLs are rejected; client-side `mcp_servers` are dropped.
 
 | Resource | Controls |
 |---|---|
-| `/llm/profile/` | Models, `allowed_tools`, `default_mode` (`fast`\|`adaptive`\|`auto`), `max_turns`, reasoning caps, `region_pin`, `guardrails` (`{"pii_redaction": "enabled"}`) |
-| `/llm/policy-tier/` | `(operation, path glob) → tier` for mutating tool calls: P0 runs, P2 in-turn approval, P3 async hold |
-| `/llm/governance-approval/` | P3 holds; approvers `approve` / `reject` |
+| `/llm/profile/` | Models, `allowed_tools`, `default_mode` (`fast`\|`adaptive`\|`auto`), `max_turns`, reasoning caps, `region_pin`, `guardrails` (`{"pii_redaction": "enabled"}`), `judge_model_id` (the model that verifies replies; default the request's) |
+| `/llm/governance-approval/` | Tool calls waiting for a person: `approve` / `reject`, open 24 hours. Which calls ask is an IAM rule (`allow`, `ask`, `deny` on `tools:invokeTool`) |
+| `/llm/governance-consent/` | A person's "don't ask again", for a conversation or always |
 | `/llm/rate-limit-tier/` | `starter`/`pro`/`enterprise`/`unlimited`: RPM, TPM, TPD, sessions, tool calls (standard, elevated, restricted). LLM only; compute blocks have separate tiers (`commons-message`). Credits gate use separately. |
 | `/llm/model/`, `/llm/provider/` | Model catalogue and wire ids |
 | `/llm/tool/`, `/llm/mount/` | Tool registry, external mounts (`/mnt`) |
 | `/llm/skill/` | Platform skills (saved tool trajectories, `skill_invoke_<id>`) |
 | `/llm/mcp-server/` | External MCP servers |
 
-Effective policy: `GET /llm/profile/{id}/resolve/`. P2 approvals return an `approval_token` (HMAC)
-that must be replayed with a stable `X-Session-ID`.
+Effective policy: `GET /llm/profile/{id}/resolve/`. A turn that asks ends with the waiting tool call
+and its `approval_ref`; replay it unchanged with a stable `X-Session-ID`.
+
+Harness replies are verified against their tool results, in code and then by the judge, and sent
+back once on failure. The verdict is `x_ds_verification`; `X-DS-Judge` (`off` or a model),
+`X-DS-Require-Tools` and `X-DS-Self-Check: off` steer it per request.
 
 ## MCP clients
 

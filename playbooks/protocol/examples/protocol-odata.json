@@ -1,0 +1,77 @@
+{
+  "note": "An OData service is configured with the HTTP protocol types; there is no OData type. Bodies for `write /config/linked-services` and `write /config/datasets`. Hosts, entity names, ids and vault keys are placeholders. Field names match ds-protocol-http-py-lib 0.1.0. `$select`, `$filter`, `$orderby`, `$skip`, `$top` and the `value` array are OData conventions: confirm them against one real response from the service.",
+  "linked_services": [
+    {
+      "name": "example-odata-oauth2",
+      "type": "ds.resource.linked-service.http",
+      "version": "1.0.0",
+      "status": "active",
+      "settings": {
+        "host": "api.example.com",
+        "auth_type": "OAuth2",
+        "headers": {"Accept": "application/json"},
+        "oauth2": {
+          "token_endpoint": "https://auth.example.com/oauth2/token",
+          "client_id": "<client_id>",
+          "client_secret": "@{get_secret, /ds/vault/<store>/<tenant_id>/<secret_id>/prod}",
+          "scope": "<scope>"
+        }
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "example-odata-entity-set-paged",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://api.example.com/odata/v4/Customers",
+        "params": {
+          "$select": "Id,Name,ModifiedAt",
+          "$filter": "ModifiedAt ge 2026-01-01T00:00:00Z",
+          "$orderby": "Id"
+        },
+        "read": {
+          "pagination": {
+            "strategy": "offset",
+            "items_path": "value",
+            "max_pages": 1000,
+            "offset": {"offset_param": "$skip", "limit_param": "$top", "page_size": 100}
+          }
+        }
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {"record_path": "value"}}
+    },
+    {
+      "name": "example-odata-single-entity",
+      "type": "ds.resource.dataset.http",
+      "version": "1.0.0",
+      "status": "active",
+      "linked_service_id": "<uuid>",
+      "settings": {
+        "method": "GET",
+        "url": "https://api.example.com/odata/v4/Customers({customer_id})",
+        "path_params": {"customer_id": "<set per run through task overrides>"}
+      },
+      "deserializer": {"format": "semi-structured-json", "kwargs": {}}
+    }
+  ],
+  "task_settings_fragments": [
+    {
+      "note": "A read task override replaces the whole `params` object, so repeat every query option in it.",
+      "type": "ds.workflow.task.io.read.dataset",
+      "settings": {
+        "overrides": {
+          "params": {
+            "$select": "Id,Name,ModifiedAt",
+            "$filter": "ModifiedAt ge 2026-02-01T00:00:00Z",
+            "$orderby": "Id"
+          }
+        }
+      }
+    }
+  ]
+}

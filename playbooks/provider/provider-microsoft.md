@@ -12,12 +12,12 @@ examples:
 
 # Microsoft SQL Server provider
 
-`ds-provider-microsoft-py-lib` covers only SQL Server. Example config: `playbook/provider/examples/provider-microsoft.json`.
+`ds-provider-microsoft-py-lib` covers only SQL Server. Example config: `playbook/provider/examples/provider-microsoft.json`. Record rules: `provider-connections`, `provider-datasets`.
 
-| Config `type` | Class |
-| --- | --- |
-| `ds.resource.linked-service.microsoft-sql` | `MsSqlLinkedService` |
-| `ds.resource.dataset.microsoft-sql` | `MsSqlTable` |
+|Config `type`|Class|
+|---|---|
+|`ds.resource.linked-service.microsoft-sql`|`MsSqlLinkedService`|
+|`ds.resource.dataset.microsoft-sql`|`MsSqlTable`|
 
 Config resolves through `resource.yaml`, which uses the hyphen (`linked-service`) since 0.1.1. The class `type` property still returns `ds.resource.linked_service.microsoft-sql`; do not copy that string into config.
 
@@ -29,18 +29,20 @@ Required: `server` (host only; port goes in `port`), `database`, `username`, `pa
 
 ## Dataset model: one table, no SQL
 
-`table` and `schema` are both required; there is no `dbo` default. `read`, `delete` and row-purge reflect the table, so it must exist. Only `create` builds one.
+`table` and `schema` are both required; there is no `dbo` default. The API rejects serde blocks on this type (`provider-serde`). `read`, `delete` and row-purge reflect the table, so it must exist. Only `create` builds one.
 
-| Op | Behaviour |
-| --- | --- |
-| `read` | SELECT built from `columns`, `filters`, `order_by`, `limit` |
-| `create` | Append-only INSERT; creates table from dtypes if absent |
-| `delete` | DELETE matching every input column |
-| `purge` | Delete all rows, or `DROP TABLE IF EXISTS` when `purge.drop_table` |
-| `list` | Tables then views in `schema` |
-| `update`/`upsert`/`rename` | `NotSupportedError` |
+|Op|Behaviour|
+|---|---|
+|`read`|SELECT built from `columns`, `filters`, `order_by`, `limit`|
+|`create`|Append-only INSERT; creates table from dtypes if absent|
+|`delete`|DELETE matching every input column|
+|`purge`|Delete all rows, or `DROP TABLE IF EXISTS` when `purge.drop_table`|
+|`list`|Tables then views in `schema`|
+|`update`/`upsert`/`rename`|`NotSupportedError`|
 
 No raw query, joins, OR, ranges or offset. Put that logic in a view and target the view. `supports_checkpoint` is false (base default), so incremental windows must come from a view or workflow logic.
+
+Clone target: `overwrite` works (purge, then create); `delta` fails on the first changed row (it calls `update`).
 
 ## Read
 
@@ -71,13 +73,10 @@ No key setting: every column in `input` becomes `col = :p` in the WHERE clause. 
 
 ## Failures
 
-| Symptom | Cause |
-| --- | --- |
-| `ConnectionError` "Connection not established. Call connect() first." | Not connected |
-| `ConnectionError` "Failed to create database engine" / "Failed to connect" | Bad host/port, missing ODBC driver, `encrypt` against a self-signed cert |
-| `ReadError` 400 "Invalid order_by direction" | Direction other than asc/desc (Python tuples only) |
-| `CreateError` "Missing primary key columns for create()" | `primary_key` without columns |
-| `PurgeError` | Often permissions (DROP needs more rights) |
-| Config type not found | Used `linked_service` underscore form |
-
-The repo's `examples/mssql` docstrings mention a removed `delete_table` flag; use `purge.drop_table`.
+|Symptom|Cause|
+|---|---|
+|`ConnectionError` "Connection not established. Call connect() first."|Not connected|
+|`ConnectionError` "Failed to create database engine" / "Failed to connect"|Bad host/port, missing ODBC driver, `encrypt` against a self-signed cert|
+|`ReadError` 400 "Invalid order_by direction"|Direction other than asc/desc (Python tuples only)|
+|`CreateError` "Missing primary key columns for create()"|`primary_key` without columns|
+|`PurgeError`|Often permissions (DROP needs more rights)|

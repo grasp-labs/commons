@@ -29,7 +29,9 @@ The three tools have separate jobs:
    an empty result from a tool failure.
 
 For broad questions, aggregate first. Ask before returning identifiable rows.
-Use `plot` only when a visual materially improves the answer.
+Use `plot` only when a visual materially improves the answer: pass it the same SQL and paths,
+never rows copied from `query`. `report` gathers several visuals into one document; `export` turns a visual or a report into
+Excel, PDF or an image.
 
 ## Agent instruction
 

@@ -1,0 +1,83 @@
+{
+  "note": "Write order: tasks under /config/workflows/<workflow-uuid>/tasks (workflow_id comes from the path), then one row per edge to /config/maps/workflow-task-dependencies. condition and severity are set on every task. Ids are placeholders for values returned by earlier writes.",
+  "tasks": [
+    {
+      "name": "Read orders",
+      "version": "1.0.0",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<orders-dataset-uuid>",
+      "settings": {"overrides": {}, "timeout": 300, "variables": {}},
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Post orders",
+      "version": "1.0.0",
+      "description": "Critical: a failed or partly failed write fails the job",
+      "status": "active",
+      "type": "ds.workflow.task.io.create.dataset",
+      "dataset_id": "<target-dataset-uuid>",
+      "settings": {
+        "batch_size": 1,
+        "retry": 3,
+        "interval": 5,
+        "backoff": 2,
+        "include_error_columns": true,
+        "overrides": {},
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-orders-task-uuid>", "name": "Read orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "input"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail failure",
+      "version": "1.0.0",
+      "description": "Depends on both tasks, so it runs when either ended failure; minor so a mail problem does not fail the job by itself",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Order export failed",
+        "content": "The order export failed. Check the job for the failed task.",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": false,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Wait before next system",
+      "version": "1.0.0",
+      "description": "Runs after Post orders ended success or failure; skipped when Post orders was skipped",
+      "status": "active",
+      "type": "ds.workflow.task.control.wait.sleep",
+      "settings": {"seconds": 5, "timeout": null, "variables": {}},
+      "bindings": [],
+      "condition": "all-done",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<post-orders-task-uuid>", "dependency_id": "<read-orders-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<read-orders-task-uuid>"},
+    {"workflow_task_id": "<mail-failure-task-uuid>", "dependency_id": "<post-orders-task-uuid>"},
+    {"workflow_task_id": "<wait-task-uuid>", "dependency_id": "<post-orders-task-uuid>"}
+  ]
+}

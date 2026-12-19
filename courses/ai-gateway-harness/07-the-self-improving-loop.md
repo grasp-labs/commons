@@ -30,7 +30,8 @@ it, and the safeguards that stop it learning the wrong things.
    the answer into the same ledger.
 3. ds-ranker-refresh turns the ledger into success rates every 5 minutes.
 4. The gateway ranks on those success rates (lesson 3), so what works rises.
-5. ds-skill-sink stores the conversations.
+5. ds-skill-sink stores the conversations, with each reply's verification
+   verdict.
 6. ds-skill-autocapture finds repeated tool sequences every night and proposes
    them as `candidate` skills.
 7. An admin promotes a good candidate to `active`, and it enters step 1.
@@ -55,7 +56,8 @@ exact arguments, and labels each group:
 | `loop_detected` | the identical call made 3+ times | the model is stuck |
 
 `user_kept` is not given when the run hit the turn limit: the task never
-finished, so "kept" would be a guess. A tool that often needs redoing ranks
+finished, so "kept" would be a guess. Nor when the reply failed verification
+(signal 4). A tool that often needs redoing ranks
 lower, even if it never errors.
 
 ## Signal 3 — Did the user like it?
@@ -83,6 +85,19 @@ The gateway adds `x_ds_feedback` only when it can be honoured:
 
 Where it sits on the wire: `choices[0]` for OpenAI (on the final chunk when
 streaming), top level for Anthropic (in the final `message_delta` when streaming).
+
+## Signal 4 — Was the reply true to the record?
+
+Every finished run gets a verification verdict (lesson 2): code checks, then
+the judge model named by the tenant's profile. ds-skill-sink stores the
+verdict and the calls that failed (`verification`, `call_errors`) on the run's
+last message in `llm_conversation_message`, and erases them with the user.
+
+A call that would be `user_kept` is labelled `verify_failed` instead when the
+run's reply failed, so a failed run is never counted as kept. The tool ranker
+ignores `verify_failed` (the call worked, the reply did not), but a skill run
+without `user_kept` no longer counts as a success. Capture does not read it
+yet.
 
 ## Turning signals into rankings
 
@@ -127,9 +142,8 @@ choices never get frozen into a skill other people use.
 
 Safety rules for capture:
 
-- **Read-only steps only.** Every step must be `effect = read` and not gated by
-  P2 or P3 for the tenant. Capturing writes would mean replaying mutations
-  nobody confirmed.
+- **Read-only steps only.** Every step must be `effect = read`. Capturing
+  writes would mean replaying mutations nobody confirmed.
 
   > In the example, `write` is a write, so this exact pair would *not* be
   > captured today. A read-only shape such as `search_invoices → query` would.

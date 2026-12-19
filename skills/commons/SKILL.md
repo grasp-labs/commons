@@ -5,7 +5,7 @@ description: Entry point for AI Commons (Grasp DaaS). Platform map, environments
 
 # AI Commons
 
-**1 IdP, 14 services, 4 compute blocks (clone, workflow, pipeline, agent), 20 tools.** Every tenant is
+**1 IdP, 14 services, 4 compute blocks (clone, workflow, pipeline, agent), 22 tools.** Every tenant is
 isolated; every request carries a JWT; every action is checked by IAM.
 
 ## Environments
@@ -24,11 +24,18 @@ require the effect to be stated and the user to approve it.
 ## Two ways in
 
 1. **MCP tools** (preferred). In Claude Code the plugin connects the `commons` MCP server; tools
-   appear as `mcp__plugin_commons_commons__<tool>`. Cursor and Codex connect it as in book chapter 7. Governed by tenant profile + IAM + audit. Load `commons-tools`.
+   appear as `mcp__plugin_commons_commons__<tool>`. The Codex plugin connects through the local AIC session; portable skills alone do not connect MCP. Cursor connects it as in book chapter 7. Governed by tenant profile + IAM + audit. Load `commons-tools`.
 2. **REST** with `curl` and `Authorization: Bearer $COMMONS_JWT`, for things tools do not cover.
    Use the variable; never print, echo or log its value.
 
 ## Setup (the user does this in their own terminal, never in chat)
+
+For the Codex plugin, use the installed AIC CLI: `aic login --env prod`, then
+`python3 install.py codex --plugin` from the Commons package. Restart the client.
+The client invokes `commons-mcp-headers` privately; agents must never run it or
+read its output or session cache. The following keychain setup is for Claude
+and the existing manual REST/Cursor setup. Client prompts and hooks do not
+replace IAM or gateway data-access enforcement.
 
 1. Get an OAuth client (`client_id`, `client_secret`) for your tenant from the platform team.
    Prefer a dedicated, least-privilege client for the agent (`commons-safety`).
@@ -45,8 +52,8 @@ require the effect to be stated and the user to approve it.
 
    Or export `COMMONS_PROD_CLIENT_ID` / `COMMONS_PROD_CLIENT_SECRET`.
 3. In Claude Code: `/plugin` → `commons` → configure the environment and `data_access`. `/mcp` must
-   show `commons` connected. Tokens refresh automatically. In Cursor or Codex: configure MCP as in
-   book chapter 7 and keep tool approvals on; there is no guard hook.
+   show `commons` connected. Tokens refresh automatically. With portable skills only, Cursor or
+   Codex still needs the MCP setup in book chapter 7. Keep tool approvals on; those clients have no Commons guard hook.
 4. For REST in a session, start the agent from a shell that ran
    `export COMMONS_JWT=$(<plugin dir>/scripts/auth.sh --token prod)` (valid 1 h).
 
@@ -65,7 +72,7 @@ People log in via SSO (`{IdP}/oidc/authorize`, PKCE). Machines use `client_crede
 | Task | Skill |
 |---|---|
 | Keep data and secrets safe with agents | `commons-safety` |
-| Use the 20 tools | `commons-tools` |
+| Use the 22 tools | `commons-tools` |
 | Permissions, groups, policies | `commons-iam` |
 | Secrets | `commons-vault` |
 | Any configuration, schedules | `commons-config` |
@@ -76,9 +83,10 @@ People log in via SSO (`{IdP}/oidc/authorize`, PKCE). Machines use `client_crede
 | Job status, key/value state | `commons-state` |
 | Knowledge graph, retrieval | `commons-knowledge-graph` |
 | LLM, MCP, AI policy | `commons-ai-gateway` |
-| Build bronze → silver → gold | `commons-datalake` |
-| Build a Prism and Facet | `commons-prism-datalakehouse` |
+| Build bronze → silver → gold (pipeline / Prism / Facet) | `commons-datalake` |
 | Build a workflow DAG | `commons-workflow` |
+| Copy provider datasets (clone) | `commons-clone` |
+| Author a provider / protocol plugin | `commons-provider` |
 | Build a Microsoft Copilot agent | `commons-copilot-agent` |
 | Ask natural-language questions over data | `commons-talk-to-data` |
 | Publish playbooks, courses, books | `commons-publish` |

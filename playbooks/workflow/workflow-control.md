@@ -17,11 +17,12 @@ examples: [playbook/workflow/examples/workflow-control.json]
 | Channel guard | `ds.workflow.task.control.condition.channel-guard` | `input`, single, optional |
 | Sleep | `ds.workflow.task.control.wait.sleep` | none |
 
-Bindings and `upstream` edges work as in the `workflow-python` playbook.
+Bindings and dependency rows: `workflow-bindings`. Conditions and severity:
+`workflow-run-conditions`.
 
 ## How the scheduler decides
 
-A task waits until every `upstream` task is terminal, then:
+A task waits until every direct upstream task is terminal, then:
 
 1. If an upstream task emitted a branch selection (choice) that does not list
    this task, it is skipped.
@@ -29,8 +30,9 @@ A task waits until every `upstream` task is terminal, then:
 
 Skipped means status `skipped` (412, `DS_TASK_CONDITION_NOT_MET_ERROR`).
 Skips cascade: `all-success` is false for a skipped upstream, and so is
-`all-done`, which only counts `success`, `failure` and `timeout`. A task
-that joins branches after a choice needs `any-success` (or `always`).
+`all-done`, which only counts `success` and `failure`. A task that joins
+branches after a choice needs `any-success` (or `always`) and cannot bind the
+branch that did not run (`Producer task run info not found`).
 
 ## Choice
 
@@ -49,10 +51,11 @@ payload.
 - An evaluation error or an unknown `{{key}}` yields no result and silently
   takes the default branch; the task still succeeds. Test the expression on
   real input before relying on the default.
-- Each branch task needs the choice as an `upstream` edge and must appear in a
+- Each branch task needs a dependency row to the choice and must appear in a
   choice to run. Any other downstream task of the choice is skipped.
 - The choice passes no data (its success content is `null`). Branch tasks bind
-  their data from the original producer.
+  their data from the original producer. The choice already waits on that
+  producer, so the branch adds no dependency row to it.
 - `value` keeps its JSON type: `true` does not equal `"true"`.
 
 ## Channel guard
@@ -68,7 +71,7 @@ Settings: `allow_empty` (false). It inspects its bound `input` and:
 Patterns:
 
 - Stop a branch when a read returned no rows: guard after the read, bind
-  `channel: success`.
+  `channel: success` (full pattern: `workflow-no-data-guard`).
 - Act only on failed rows: bind a write task's `channel: failure` into the
   guard and give the guard `condition: all-done`. A fully successful write has
   no failure content, so the guard skips; a partial or failed write passes its

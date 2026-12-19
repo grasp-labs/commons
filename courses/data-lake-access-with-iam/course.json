@@ -1,0 +1,23 @@
+{
+  "name": "Data lake access with IAM and Fetch",
+  "slug": "data-lake-access-with-iam",
+  "description": "Grant, prove and review access to the data lake: IAM groups and policies, Fetch actions, and Prism partitions as the keys of row-level access.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-how-iam-decides.md",
+    "03-statements-and-crns.md",
+    "04-grant-verify-revoke.md",
+    "05-how-fetch-enforces.md",
+    "06-metadata-versus-content.md",
+    "07-partitions-are-the-keys.md",
+    "08-know-your-data-first.md",
+    "09-pattern-a-partition-filter.md",
+    "10-prove-the-policy.md",
+    "11-pattern-b-filtered-copy.md",
+    "12-deny-and-overlaps.md",
+    "13-governance-review.md",
+    "14-quiz.md"
+  ],
+  "cover": "assets/cover.png"
+}

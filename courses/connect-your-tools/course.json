@@ -1,0 +1,14 @@
+{
+  "name": "Connect your tools",
+  "slug": "connect-your-tools",
+  "description": "Use Commons from Cursor and Claude over MCP: get a token, connect, verify, and know the 22 tools your own model can call.",
+  "theme": "aic",
+  "steps": [
+    "01-how-it-works.md",
+    "02-get-a-token.md",
+    "03-cursor.md",
+    "04-claude.md",
+    "05-verify-and-the-tools.md"
+  ],
+  "cover": "assets/cover.png"
+}

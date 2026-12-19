@@ -2,16 +2,15 @@
 name: "ds-ai-gateway: the AI harness"
 slug: ds-ai-gateway
 domain: service
-description: "How the AI Gateway harness behaves: OpenAI/Anthropic/MCP edges, the resolved LLM profile and its clamps, discover_tools/expand_tool and the working set, governance tiers P0/P2/P3 and approvals, plan posture, X-Session-ID, and rate limits."
+description: "How the AI Gateway harness behaves: OpenAI/Anthropic/MCP edges, the resolved LLM profile and its clamps, discover_tools/expand_tool and the working set, allow/ask/deny rules and approvals, plan posture, X-Session-ID, compaction, and rate limits."
 when_to_use: "Integrating a client with the gateway, explaining why a tool is missing, a call needs confirmation, a request is refused (401/402/403/409/422), output is cut short, or a confirmation loops; or inspecting a tenant's LLM profile or governance rules."
 prefer_skills: []
 related_tools: [cat, ls, find, status, info]
 examples: []
 ---
 
-The gateway serves `POST /api/mcp/v1/openai/v1/chat/completions`,
-`/anthropic/v1/messages`, and `/mcp` under the same prefix. Clients use
-the stock wire format. The tenant's LLM profile decides everything else.
+The gateway serves OpenAI chat, Anthropic messages, and MCP under
+`/api/mcp/v1`. Clients use stock wire formats.
 
 ## The profile
 
@@ -20,7 +19,11 @@ is 403 `no LLM policy`, two or more is 409, and a rejected token is 401.
 Read it with `cat /config/llm/profiles/<uuid>/resolved`. Per request:
 
 - `status` must be active (`policy.inactive`). A closed credit gate is
-  402. `region_pin` must match.
+  402. `region_pin` must admit every place the model may be processed, or the
+  gateway returns 422 `policy.region_mismatch`.
+- A provider location the gateway does not serve returns 422
+  `policy.provider_unavailable`. `eu` admits EU Vertex and bare or `eu.*`
+  Bedrock models; `global.*` and ARN Bedrock models satisfy no region pin.
 - `model` must be in `allowed_models` by id, name or provider model id,
   otherwise 422 `policy.model_not_allowed`.
 - `max_tokens` is clamped to the lower of the model's `max_output_tokens`
@@ -50,9 +53,8 @@ The model starts with meta-tools, not the catalogue.
   (`type` `tool` | `skill` | `doc`). `k` defaults to 8, capped at 12.
   Summaries only.
 - `expand_tool {token}` loads one result. A tool joins the working set, a
-  skill becomes callable, and a playbook returns its guidance with the
-  body clamped to about 1200 tokens. Tokens are single-use and expire
-  after 10 minutes (`token_expired`: discover again).
+  skill becomes callable, and a playbook returns clamped guidance. Tokens
+  are single-use and expire after 10 minutes.
 - The working set holds 8 tools plus 2 skills and evicts the least
   recently used. Catalogue tools share about 8000 tokens of schema, and a
   tool that alone exceeds this is `tool_too_large`.
@@ -62,33 +64,30 @@ The model starts with meta-tools, not the catalogue.
 - Past sessions: `recall`, see the `memory` playbook. `remember` /
   `forget` keep up to 30 user facts of at most 300 characters.
 
-## Governance tiers
+## Approvals
 
-Each call is matched against the profile's `policy_tiers`, top-down,
-first rule whose `operation` equals the tool name and whose `path_glob`
-matches the call's `path` argument. Calls with no `path` are not gated.
+The tenant's IAM rules say allow, ask or deny per tool and path
+(`tools:invokeTool`; MCP tools `ai-gateway:callMcpTool`). Deny beats ask,
+ask beats allow, no rule is a deny. The gateway decides nothing itself.
 
-- **P0**: runs.
-- **P2**: the turn ends with a confirmation question plus the held tool
-  call, carrying `approval_token`. The token is bound to tenant, session,
-  tool, path and the exact arguments, and expires in 10 minutes. The
-  user's whole reply must be an approval word (`yes`, `ok`, `approve`,
-  `confirm`, `go ahead`, `do it`, `proceed`, ...). Any longer sentence
-  declines. Changed arguments or a different session fail closed.
-- **P3**: the call is queued at `/governance/approvals/<id>` with 24 hours
-  to decide, and the model gets `approval_required`. Read it with
-  `status` or `cat`. `approve` / `reject` are offered only to the
-  profile's `governance_approvers`. Never approve your own hold. External
-  MCP tools cannot be P3.
+- **Ask**: the turn ends with a question plus the waiting tool call,
+  carrying `approval_ref`: its approval in ds-config
+  (`/llm/governance-approval/<id>/`), open 24 hours. Nothing has run.
+- A user who may approve replies with an approval phrase as the whole
+  message, or answers in the client's approval card. The next request
+  runs the call as the requester. Changed arguments are asked about again.
+- "Don't ask again" is a consent: it skips later questions, except where
+  a rule asks every time. A skill asks once for all its steps.
+- An app or agent never approves.
 
-Usual defaults: `write`, `rm` and `run` are P2; billing and `/config/llm/**` changes are P3. Check the
-profile's `policy_tiers` rather than assuming.
+Usual rules: `write`, `rm` and `run` ask; changes to `/config/llm/**`,
+`/config/billing/**` and `/vault` ask every time.
 
 ## Client contract
 
 - **`X-Session-ID`**: one stable UUID per conversation. Without it every
-  request is a new session, so there is no working-set reuse, P2
-  approvals cannot verify, and recall hits do not join to transcripts.
+  request is a new session, so there is no working-set reuse, a
+  consent for the conversation does not hold, and recall hits do not join to transcripts.
 - Store and replay assistant messages verbatim, tool calls included.
   Dropping or re-serialising them makes the confirmation loop forever.
 - `X-DS-Posture: plan` makes the run propose instead of act: no mutation
@@ -96,6 +95,7 @@ profile's `policy_tiers` rather than assuming.
   (`posture.harness_bypassed`) when the harness would not run, and an
   unknown value is `posture.unsupported`.
 - `X-DS-Progress` sets the streaming progress detail.
+- Replies are verified: see `verification`. Compaction: see `memory`.
 
 ## Limits
 

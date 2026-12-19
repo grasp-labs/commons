@@ -1,0 +1,29 @@
+[
+  {
+    "write": "/iam/groups",
+    "body": {"name": "finance-analysts", "status": "active", "description": "Read finance reports"}
+  },
+  {
+    "write": "/iam/policies",
+    "body": {
+      "name": "FinanceReportsRead",
+      "status": "active",
+      "statements": [
+        {"sid": "ReadReports", "effect": "allow",
+         "actions": ["file:listFile", "file:getFile", "file:getFileContent"],
+         "resources": ["crn:aic:*:file::file:finance/reports/**"]}
+      ]
+    }
+  },
+  {
+    "write": "/iam/members",
+    "body": {"principal_id": "kari.nordmann@example.no", "group_id": "<group uuid>", "status": "active"}
+  },
+  {
+    "write": "/iam/maps/group-policies",
+    "body": {"group_id": "<group uuid>", "policy_id": "<policy uuid>"}
+  },
+  {
+    "cat": "/iam/principals/kari.nordmann@example.no/policies"
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "note": "Ids, the client id, company and customer numbers and vault keys are placeholders. Write the linked service to /config/linked-services first, then each dataset to /config/datasets with the returned id. Adjust the year and period filter in the balance query.",
+  "linked_services": [
+    {
+      "name": "visma business nxt",
+      "status": "active",
+      "type": "ds.resource.linked-service.http",
+      "settings": {
+        "host": "https://business.visma.net",
+        "auth_type": "OAuth2",
+        "headers": {"Accept": "application/json"},
+        "oauth2": {
+          "token_endpoint": "https://connect.visma.com/connect/token",
+          "client_id": "<visma connect client id>",
+          "client_secret": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<secret_id>/prod}",
+          "scope": "business-graphql-service-api:access-group-based"
+        }
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "visma available customers",
+      "status": "active",
+      "type": "ds.resource.dataset.http",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://business.visma.net/api/graphql-service",
+        "json": {
+          "query": "query availableCustomers($first: Int!) { availableCustomers(first: $first) { totalCount items { name vismaNetCustomerId } } }",
+          "variables": {"first": 10000}
+        }
+      },
+      "deserializer": {
+        "format": "semi-structured-json",
+        "kwargs": {"record_path": ["data", "availableCustomers", "items"], "sep": "_"}
+      }
+    },
+    {
+      "name": "visma available companies",
+      "status": "active",
+      "type": "ds.resource.dataset.http",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://business.visma.net/api/graphql-service",
+        "json": {
+          "query": "query availableCompanies($first: Int!, $customerNo: Long!) { availableCompanies(first: $first, customerNo: $customerNo) { totalCount items { name vismaNetCompanyId vismaNetCustomerId organizationNo } } }",
+          "variables": {"first": 10000, "customerNo": 1234567}
+        }
+      },
+      "deserializer": {
+        "format": "semi-structured-json",
+        "kwargs": {"record_path": ["data", "availableCompanies", "items"], "sep": "_"}
+      }
+    },
+    {
+      "name": "visma general ledger balance",
+      "status": "active",
+      "type": "ds.resource.dataset.http",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "method": "POST",
+        "url": "https://business.visma.net/api/graphql-service",
+        "json": {
+          "query": "query ($companyNo: Int!) { useCompany(no: $companyNo) { generalLedgerBalance(first: 10000, filter: { year: { _eq: 2026 }, period: { _lte: 9 } }) { items { accountNo year period flowDomestic joinup_GeneralLedgerAccount { name } } } } }",
+          "variables": {"companyNo": 7654321}
+        }
+      },
+      "deserializer": {
+        "format": "semi-structured-json",
+        "kwargs": {"record_path": ["data", "useCompany", "generalLedgerBalance", "items"], "sep": "_"}
+      }
+    }
+  ]
+}

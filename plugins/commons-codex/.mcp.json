@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "commons": {
+      "type": "http",
+      "url": "https://grasp-daas.com/api/ai-gateway/v1/mcp",
+      "http_headers_helper": "commons-mcp-headers --env prod",
+      "default_tools_approval_mode": "prompt"
+    }
+  }
+}

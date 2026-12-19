@@ -1,6 +1,6 @@
 ---
 name: commons-tools
-description: The 20 Commons tools (ls, find, cat, info, grep, schema, write, rm, run, status, preview, query, text_to_sql, plot, inspect, extract, transcribe, frames, generate_image, websearch) with their inputs, path model and proven call sequences. Use whenever calling Commons MCP tools or choosing between a tool and a REST call.
+description: The 22 Commons tools (ls, find, cat, info, grep, schema, write, rm, run, status, preview, query, text_to_sql, plot, report, export, inspect, extract, transcribe, frames, generate_image, websearch) with their inputs, path model and proven call sequences. Use whenever calling Commons MCP tools or choosing between a tool and a REST call.
 ---
 
 # Commons tools
@@ -14,7 +14,7 @@ audited, output budgeted.
 
 | Root | Backing | Children (leaf = `<uuid>`) |
 |---|---|---|
-| `/config` | ds-config | `workflows` (`/<id>/tasks/<id>`), `clones`, `datasets`, `linked-services`, `schedules`, `events`, `schemas`, `records`, `owners`, `tenants`, `vpn-connections`, `maps/{clone,workflow}-{events,schedules}`, `maps/workflow-task-dependencies`, `llm/{profiles,models,providers,tools,mounts,policy-tiers,rate-limit-tiers}` |
+| `/config` | ds-config | `workflows` (`/<id>/tasks/<id>`), `clones`, `datasets`, `linked-services`, `schedules`, `events`, `schemas`, `records`, `owners`, `tenants`, `vpn-connections`, `maps/{clone,workflow}-{events,schedules}`, `maps/workflow-task-dependencies`, `llm/{profiles,models,providers,tools,mounts,rate-limit-tiers}` |
 | `/datasets` | ds-fetch | `gold/<dataset-id>`, `silver/<pipeline-id>/<job-id>`, `bronze/<pipeline-id>/<job-id>` |
 | `/files` | ds-file | `<id>`, `<id>/content`, `<id>/thumbnail` |
 | `/state` | ds-state | `<id>` (key/value), `jobs/<id>` (runs) |
@@ -58,16 +58,18 @@ All tools accept `format: yaml|json` (default yaml, cheaper).
 | Tool | Required | Notes |
 |---|---|---|
 | `preview` | `path` | `/datasets/gold/<id>` or `/datasets/<silver\|bronze>/<pipeline>/<job>`. Shape, counts, `sql_ref`; `rows` 0–5 (use 0 by default). |
-| `query` | `paths[]`, `sql` | One `SELECT`/`WITH` in DuckDB; reference tables by `sql_ref` (`gold."<uuid>"`); all paths share one root. `max_rows` (100, ≤1000), `fresh`. Full result stored as a file. |
+| `query` | `paths[]`, `sql` | One `SELECT`/`WITH` in DuckDB; reference tables by `sql_ref` (`gold."<uuid>"`); all paths share one root. Allowlisted functions only: no `range`, `generate_series`, `read_*`. `max_rows` (100, ≤1000), `fresh`. Full result stored as a file. |
 | `text_to_sql` | `question` | `datasets[]`. Drafts SQL, does not execute. |
-| `plot` | `x` | `sql`+`paths` or inline `data`; `y`, `t` (animate), `z` (`count(*)`, `sum(net)`…), `resolution`, `sort`, `normalize`, `tz`. Writes a chart file. |
+| `plot` | `block`, `keys[]`, `measures[]` | `sql`+`paths` (as `query`) or a held `data` table; `block: chart\|table`, `marks`, `orient`, `stack`, `sort`, `limit`, `layout`, `role`/`level`, `period`, `baselines` (`shift: P1Y` or a budget `sql`), `formats`, `better`, `unit`, `drill`. Aggregate in SQL. Returns `{visual, text, resolved}`. |
+| `report` | `title`, `summary`, `sections[]` | `sections: [{heading, visual, text?}]`, 1–20 plot visuals. Text never writes a number, date or label: placeholders `{{t0.3.amount}}`, `{{row:t0.3}}`, `{{share:A:B}}`, `{{diff:A:B}}`, `{{period.from}}`; the summary prefixes the section, `{{s2.t0.3.amount}}`. Returns `{report, text, sections}`. |
+| `export` | `format` | `xlsx`/`pdf` of a plot visual or a report (`path`), `png`/`svg` of one chart `block`, `csv`/`json`/`parquet` of a visual block, a query result file or `sql`+`paths`. Past 100,000 rows returns `running`: call again with the same arguments. |
 
 ## Media (files in `/files/<uuid>`)
 
 | Tool | Required | Notes |
 |---|---|---|
 | `extract` | `path` | Text from PDF |
-| `inspect` | `path` | `question` (≤1024 chars) to a vision model; also plot cells `/files/<id>/cells/<x.y.z>` |
+| `inspect` | `path` | `question` (≤1024 chars) to a vision model; a plot visual or one row `/files/<id>/tables/<t>/rows/<r>` |
 | `transcribe` | `path` | Audio/video → text; `language` (BCP-47) |
 | `frames` | `path` | `count` or `timestamps[]`; stores stills as new files |
 | `generate_image` | `prompt` | `path` (`/files`), `aspect_ratio`, `seed`; stores a PNG |
@@ -87,7 +89,9 @@ All tools accept `format: yaml|json` (default yaml, cheaper).
 | Create config | `schema {path, operation: "create"}` → `write` → `cat` to verify |
 | Change config | `cat` → `schema {operation: "update"}` → `write` (merge) |
 | Run and follow | `run` → `status /state/jobs/<job_id>` until `completed`/`failed` → `find /state/jobs {owner: <config id>}` for history |
-| Answer a data question | `ls /datasets/gold` → `preview {rows: 0}` → `text_to_sql` → `query` (aggregate) → `plot` |
+| Answer a data question | `ls /datasets/gold` → `preview {rows: 0}` → `text_to_sql` → `query` (aggregate) → `plot` (same `sql`) |
+| Excel, PDF or image of an answer | `plot` → `export {path: <visual>, format}` |
+| A report over several questions | `plot` × n → `report` → `export {path: <report>, format: pdf}` |
 | Read a long document | `extract` (PDF) or `cat /files/<id>/content` with `offset` paging |
 
 ## Errors

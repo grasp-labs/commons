@@ -1,0 +1,64 @@
+{
+  "note": "Ids and vault keys are placeholders. The vault secret holds the whole connection URI, e.g. postgresql://user:password@host:5432/db?sslmode=require. Write the linked service to /config/linked-services first, then each dataset to /config/datasets with the returned id. Do not send serializer or deserializer.",
+  "linked_services": [
+    {
+      "name": "postgres analytics",
+      "status": "active",
+      "type": "ds.resource.linked-service.postgresql",
+      "settings": {
+        "uri": "@{get_secret, /ds/vault/ds_vault/<tenant_id>/<secret_id>/prod}",
+        "pool_size": 5,
+        "max_overflow": 10,
+        "pool_timeout": 30,
+        "pool_recycle": 3600
+      }
+    }
+  ],
+  "datasets": [
+    {
+      "name": "orders read",
+      "status": "active",
+      "type": "ds.resource.dataset.postgresql",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "schema": "public",
+        "table": "orders_open_v",
+        "read": {
+          "columns": ["order_id", "customer_id", "amount", "status"],
+          "filters": {"status": "open"},
+          "order_by": ["order_id"],
+          "limit": 1000
+        }
+      }
+    },
+    {
+      "name": "orders load",
+      "status": "active",
+      "type": "ds.resource.dataset.postgresql",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "schema": "staging",
+        "table": "orders",
+        "create": {
+          "index": false,
+          "primary_key": true,
+          "primary_key_columns": ["order_id"]
+        },
+        "purge": {"drop_table": false, "cascade": false}
+      }
+    },
+    {
+      "name": "orders sync by key",
+      "status": "active",
+      "type": "ds.resource.dataset.postgresql",
+      "linked_service_id": "<linked service uuid>",
+      "settings": {
+        "schema": "public",
+        "table": "orders",
+        "update": {"identity_columns": ["order_id"]},
+        "upsert": {"identity_columns": ["order_id"]},
+        "delete": {"identity_columns": ["order_id"]}
+      }
+    }
+  ]
+}

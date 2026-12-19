@@ -146,7 +146,7 @@ a server row cannot borrow another tenant's secret.
 ## Step 5 — Calling and results
 
 In the harness, an MCP tool goes through the same gates as any tool (lesson 7):
-allowlist, plan posture (using the approved `effect`), governance, rate limit by
+allowlist, plan posture (using the approved `effect`), access rules, rate limit by
 `cost_tier`, then the IAM check, then the call.
 
 | Tripletex answers | Gateway does |
@@ -168,9 +168,9 @@ approved.
 turn 1  discover_tools("search invoices by customer")  -> mcp_tripletex__search_invoices 0.91
 turn 2  expand_tool(tk_...)                             -> loaded (≈ 300 tokens)
 turn 3  mcp_tripletex__search_invoices({customer: "Globex", ...})
-          allowlist ✓  plan ✓  P0 ✓  quota ✓  IAM ✓
+          allowlist ✓  plan ✓  rules: allow ✓  quota ✓  IAM ✓
           token exchange -> Kari's Tripletex token -> call -> 14 invoices
-turn 4  write(/reports/globex-2026-09.md)               -> P2: "Reply yes to run it"
+turn 4  write(/reports/globex-2026-09.md)               -> ask: "Reply yes to run it"
 ```
 
 ## Check yourself

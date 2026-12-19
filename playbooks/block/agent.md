@@ -2,7 +2,7 @@
 name: "Agent compute block"
 slug: agent
 domain: block
-description: "What the agent compute block is (a versioned, fenced, headless agent definition run as a job with compliance evidence by default), its current status (designed, not yet runnable), how a definition is shaped, and how it differs from chat in the AI Gateway."
+description: "What the agent compute block is (a versioned, fenced agent definition run as a job with compliance evidence by default), its current status (designed, not yet runnable), how a definition is shaped, and how it differs from chat in the AI Gateway."
 when_to_use: "The user asks to build, schedule, or run an autonomous agent, asks what an agent block is or how it differs from chatting with the assistant, or wants an agent definition drafted or reviewed."
 prefer_skills: []
 related_tools: [cat, ls, write, run, status]
@@ -43,14 +43,14 @@ Definition fields (required: `name`, `version`, `instructions`, `io`,
   `#/inputs/<name>` and `#/variables/<name>`.
 - `io.input` and `io.output` are JSON Schemas. `output` must be a closed
   object (`additionalProperties: false`, non-empty `required`).
-  `io.evidence` is `required` (default) or `none`. When required, the
+  `io.evidence` is `required` (default), `computed`, or `none`. When required, the
   compiler adds an `evidence` array of `{claim, path, sql?}`, and the
   author must not declare it.
 - `grant`: `tools` (ids or `all`), `tools_except`, and path globs for
   `read`, `write`, `run` (fireable block paths only), plus
   `require_approval`. A missing list means nothing, never `all`. `*` is
   one segment, a trailing `/**` covers descendants, and a glob may be
-  `#/inputs/<name>`.
+  `#/inputs/<name>` or `#/context`.
 - `model`: `name` (from the tenant's allowed models), `mode`
   `adaptive` | `auto` (`fast` is rejected), `max_turns`,
   `reasoning_tokens`, `repair_turns` 0-2.
@@ -60,14 +60,14 @@ Definition fields (required: `name`, `version`, `instructions`, `io`,
 
 Run rules in the contract:
 
-- Fence = grant ∩ tenant LLM profile ∩ the requester's own entitlement.
-  `all` means all the requester is entitled to. Request overrides may
+- Fence = grant ∩ tenant LLM profile ∩ what the block's accountable holds.
+  `all` means all the accountable holds. Request overrides may
   only narrow: drop tools or paths, lower turns, `execute` → `plan`.
 - Unknown or unentitled names fail at compile time, before any token is
   spent, and every error is reported.
-- Runs are headless. Every P2 tier becomes P3, so gated mutations are
-  held for an approver and the run does not wait. `require_approval`
-  forces P3 on its paths.
+- Access rules decide each call: allow, ask or deny. A call that asks is held
+  for a person and the run does not wait; once approved it runs in a follow-up
+  run. `require_approval` asks every time on its paths.
 - External systems change only through `run` of a workflow that validates
   its own payload.
 - The final message must be exactly one JSON object matching `io.output`.
@@ -84,7 +84,7 @@ Run rules in the contract:
 | --- | --- | --- |
 | Started by | A user message | A job (on demand, schedule, workflow, A2A) |
 | Boundary | Tenant LLM profile | Profile narrowed by the definition's fence |
-| Confirmations | P2 asks the user in-turn | None. P2 becomes a P3 hold |
+| Approvals | The user is asked in-turn | The call is held; a follow-up run runs it once approved |
 | Output | Free text | One JSON object, schema-validated, with evidence |
 | Session | Client's `X-Session-ID` | One session per run (the run id) |
 | Result | The reply | Compliance evidence plus job status |

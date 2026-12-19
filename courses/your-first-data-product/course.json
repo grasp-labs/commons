@@ -1,0 +1,14 @@
+{
+  "name": "Your first data product",
+  "slug": "your-first-data-product",
+  "description": "Connect a source, design a governed gold dataset, build a prism, and ask your first business question of it.",
+  "theme": "aic",
+  "steps": [
+    "01-welcome.md",
+    "02-connect-a-source.md",
+    "03-design-the-product.md",
+    "04-build-and-run-the-prism.md",
+    "05-ask-and-verify.md"
+  ],
+  "cover": "assets/cover.png"
+}

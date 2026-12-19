@@ -16,7 +16,7 @@ not the prompt, the boundary.
 | 1. Identity | A dedicated OAuth client per person and purpose. Never platform-tenant, admin or shared tokens. | Platform team |
 | 2. IAM | The client's group has read-only policies; explicit denies on vault and IAM writes. | Tenant admin (`commons-iam`) |
 | 3. AI profile | `allowed_tools` grants only needed tools; approvals for write/rm/run; guardrails. | Tenant admin (`commons-ai-gateway`) |
-| 4. Model route | Model calls go through the Commons gateway (Bedrock, tenant policy, audit). | User |
+| 4. Model route | Model calls go through the Commons gateway (Bedrock or Vertex, tenant policy, audit). | User |
 | 5. Local approvals | Keep IDE tool approvals enabled. Claude Code may additionally use the plugin guard. | User |
 
 ### 1–2. Read-only agent identity
@@ -54,8 +54,8 @@ Add `file:getFileContent` only if the agent must read documents. Narrow `resourc
 ### 3. Tenant AI profile
 
 In Config `/llm/profile/`: grant only the tools needed in `allowed_tools`; set `region_pin`
-(e.g. `eu-west-1`) and `guardrails: {"pii_redaction": "enabled"}`. In `/llm/policy-tier/`, keep
-`write`, `rm`, `run` on P2 (in-turn approval) or P3 (approver hold) for sensitive paths. Redaction
+(e.g. `eu-west-1`) and `guardrails: {"pii_redaction": "enabled"}`. In IAM, keep an `ask` rule on
+`write`, `rm` and `run` (`tools:invokeTool`) for sensitive paths, so a person approves first. Redaction
 applies to traffic through the gateway's model path; it does not rewrite MCP tool arguments.
 
 ### 4. Route model calls through the gateway
@@ -89,7 +89,7 @@ The Claude Code plugin adds a heuristic `data_access` guard:
 | `rows` | + rows and documents | `query` above 100 rows asked |
 
 Always: `write`, `rm`, `run` ask (with env); `write /vault` denied; `websearch`, `generate_image`,
-`frames` ask; reading Commons credentials via Bash or Read is denied. The guard
+`frames`, `export` ask; reading Commons credentials via Bash or Read is denied. The guard
 is pattern-based and applies only when the Claude Code plugin is active. A
 `GROUP BY id` still leaks rows; layers 1–4 are the boundary.
 

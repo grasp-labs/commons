@@ -1,0 +1,22 @@
+[
+  {
+    "find": "/iam/policies",
+    "name": "FetchGoldReader",
+    "where": {"issuer": "public"}
+  },
+  {
+    "write": "/iam/groups",
+    "body": {"name": "powerbi-gold", "status": "active", "description": "Power BI service client reads gold datasets"}
+  },
+  {
+    "write": "/iam/members",
+    "body": {"principal_id": "<power bi client_id>", "group_id": "<group uuid>", "status": "active"}
+  },
+  {
+    "write": "/iam/maps/group-policies",
+    "body": {"group_id": "<group uuid>", "policy_id": "<FetchGoldReader uuid>"}
+  },
+  {
+    "cat": "/iam/principals/<power bi client_id>/policies"
+  }
+]

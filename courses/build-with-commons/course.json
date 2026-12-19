@@ -7,5 +7,6 @@
     "01-copilot-and-media.md",
     "02-prism-datalakehouse.md",
     "03-talk-to-data.md"
-  ]
+  ],
+  "cover": "assets/cover.png"
 }

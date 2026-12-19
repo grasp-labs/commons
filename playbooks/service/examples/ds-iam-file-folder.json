@@ -1,0 +1,12 @@
+{
+  "name": "ProjectXReadExceptSecrets",
+  "status": "active",
+  "statements": [
+    {"sid": "ReadProjectX", "effect": "allow",
+     "actions": ["file:listFile", "file:getFile", "file:getFileContent"],
+     "resources": ["crn:aic:*:file::file:projectx/**"]},
+    {"sid": "NoSecrets", "effect": "deny",
+     "actions": ["file:*"],
+     "resources": ["crn:aic:*:file::file:projectx/secrets/**"]}
+  ]
+}

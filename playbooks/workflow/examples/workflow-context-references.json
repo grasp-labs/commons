@@ -1,0 +1,99 @@
+{
+  "note": "Write order: workflow, then tasks under /config/workflows/<workflow-uuid>/tasks, then one dependency row per edge. Fire with run /config/workflows/<workflow-uuid> and payload {\"customer_id\": \"C-100\"}: the read references payload, so a run without that key fails the read. Ids are placeholders for values returned by earlier writes.",
+  "workflow": {
+    "name": "Monthly order report",
+    "description": "Reads last month's orders for one customer and mails them",
+    "status": "active",
+    "metadata": {},
+    "tags": {},
+    "settings": {
+      "timeout": 900,
+      "notify": {"on_success": false, "on_failure": true, "email": ["ops@example.com"]},
+      "compute_engine": "pandas",
+      "executor": "lambda",
+      "network": {"mode": "public"},
+      "variables": {
+        "period_start": "@{get_start_date_last_month, Europe/Oslo}",
+        "period_end": "@{get_end_date_last_month, Europe/Oslo}",
+        "period_label": "@{get_last_month_period, EN, Europe/Oslo}"
+      },
+      "max_concurrent_jobs": 1
+    }
+  },
+  "tasks": [
+    {
+      "name": "Read orders",
+      "version": "1.0.0",
+      "description": "Whole-value references in overrides; read_at is rendered after the task ran and published for later tasks",
+      "status": "active",
+      "type": "ds.workflow.task.io.read.dataset",
+      "dataset_id": "<orders-dataset-uuid>",
+      "settings": {
+        "overrides": {
+          "params": {
+            "from": "#/variables/period_start",
+            "to": "#/variables/period_end",
+            "customer_id": "#/variables/payload/$.customer_id"
+          }
+        },
+        "timeout": 300,
+        "variables": {"read_at": "@{get_iso_timestamp_now, Europe/Oslo}"}
+      },
+      "bindings": [],
+      "condition": "all-success",
+      "severity": "critical",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail report",
+      "version": "1.0.0",
+      "description": "str_join builds text from literals and references; separators are their own arguments and no literal contains a comma",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "@{str_join, 'Orders ', #/variables/period_label}",
+        "content": "@{str_join, 'Orders from ', #/variables/period_start, ' to ', #/variables/period_end, ' read at ', #/variables/read_at, '. Run ', #/variables/run_id}",
+        "content_type": "text",
+        "to_recipients": ["finance@example.com"],
+        "cc_recipients": null,
+        "attachment": true,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [
+        {
+          "source": {"kind": "task-ref", "ref": {"id": "<read-orders-task-uuid>", "name": "Read orders"}, "channel": "success"},
+          "target": {"kind": "port", "port": "named_inputs", "entry": "orders"}
+        }
+      ],
+      "condition": "all-success",
+      "severity": "minor",
+      "breakpoint": false
+    },
+    {
+      "name": "Mail read failure",
+      "version": "1.0.0",
+      "description": "Runs only when Read orders failed, so the error arm of its result exists",
+      "status": "active",
+      "type": "ds.workflow.task.functional.notification.email",
+      "settings": {
+        "subject": "Monthly order report failed",
+        "content": "#/tasks/<read-orders-task-uuid>/result/$.error.message",
+        "content_type": "text",
+        "to_recipients": ["ops@example.com"],
+        "cc_recipients": null,
+        "attachment": false,
+        "timeout": null,
+        "variables": {}
+      },
+      "bindings": [],
+      "condition": "any-failure",
+      "severity": "minor",
+      "breakpoint": false
+    }
+  ],
+  "dependencies": [
+    {"workflow_task_id": "<mail-report-task-uuid>", "dependency_id": "<read-orders-task-uuid>"},
+    {"workflow_task_id": "<mail-read-failure-task-uuid>", "dependency_id": "<read-orders-task-uuid>"}
+  ]
+}
